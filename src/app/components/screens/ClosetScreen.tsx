@@ -1,0 +1,139 @@
+import { useMemo, useState } from "react";
+import { Plus, ChevronDown } from "lucide-react";
+import { useNavigate } from "react-router";
+import { useAppData } from "../../app-data";
+import type { ClosetItem } from "../../types";
+import { useI18n } from "../../i18n";
+
+const currencyOptions = ["JPY", "RMB", "USD", "EUR"] as const;
+
+const totalValueByCurrency = {
+  JPY: (value: number) => `¥${Math.round(value * 110).toLocaleString()}`,
+  RMB: (value: number) => `¥${Math.round(value * 7.1).toLocaleString()}`,
+  USD: (value: number) => `$${Math.round(value).toLocaleString()}`,
+  EUR: (value: number) => `€${Math.round(value * 0.92).toLocaleString()}`,
+} satisfies Record<(typeof currencyOptions)[number], (value: number) => string>;
+
+const getItemTags = (item: ClosetItem) => {
+  const seasons = item.season ? item.season.split("/").map((tag) => tag.trim()) : ["All Season"];
+  return seasons;
+};
+
+export function ClosetScreen() {
+  const navigate = useNavigate();
+  const { t } = useI18n();
+  const { items, deleteItem, isLoading } = useAppData();
+  const [selectedFilter, setSelectedFilter] = useState("All");
+  const [selectedCurrency, setSelectedCurrency] = useState<(typeof currencyOptions)[number]>("JPY");
+
+  const filters = [
+    { value: "All", label: t("filterAll") },
+    { value: "Summer", label: t("filterSummer") },
+    { value: "Winter", label: t("filterWinter") },
+    { value: "Tops", label: t("filterTops") },
+    { value: "Pants", label: t("filterPants") },
+  ];
+
+  const filteredItems = useMemo(() => {
+    return items.filter((item) => {
+      if (selectedFilter === "All") return true;
+      if (selectedFilter === "Tops") return item.category === "Tops";
+      if (selectedFilter === "Pants") return item.category === "Bottoms";
+      if (selectedFilter === "Summer") return (item.season || "").includes("Summer");
+      if (selectedFilter === "Winter") return (item.season || "").includes("Winter") || (item.season || "").includes("Fall");
+      return true;
+    });
+  }, [items, selectedFilter]);
+
+  const totalValueUsd = items.reduce((sum, item) => sum + item.price, 0);
+
+  return (
+    <div className="min-h-full bg-[#f7f4ef] px-4 pb-28 pt-6">
+      <div className="mb-4">
+        <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-stone-900">{t("closetTitle")}</h1>
+      </div>
+
+      <section className="rounded-[24px] bg-white p-5 shadow-[0_12px_30px_rgba(43,37,28,0.08)]">
+        <div className="mb-3 flex items-center justify-between text-sm text-stone-500">
+          <span>{t("totalValue")}</span>
+          <button
+            type="button"
+            onClick={() =>
+              setSelectedCurrency((current) => {
+                const index = currencyOptions.indexOf(current);
+                return currencyOptions[(index + 1) % currencyOptions.length];
+              })
+            }
+            className="inline-flex items-center gap-1 rounded-full bg-[#f4efe7] px-3 py-1.5 text-xs font-medium text-stone-700"
+          >
+            {selectedCurrency}
+            <ChevronDown className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="text-4xl font-bold tracking-[-0.04em] text-stone-900">{totalValueByCurrency[selectedCurrency](totalValueUsd)}</div>
+      </section>
+
+      <div className="mt-4 flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
+        {filters.map((filter) => (
+          <button
+            key={filter.value}
+            type="button"
+            onClick={() => setSelectedFilter(filter.value)}
+            className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition ${
+              selectedFilter === filter.value
+                ? "bg-[#a9c8b5] text-stone-900"
+                : "bg-white text-stone-600 shadow-[0_6px_16px_rgba(43,37,28,0.05)]"
+            }`}
+          >
+            {filter.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        {filteredItems.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => navigate(`/item/${item.id}`)}
+            onContextMenu={async (event) => {
+              event.preventDefault();
+              await deleteItem(item.id);
+            }}
+            className="overflow-hidden rounded-[22px] bg-white text-left shadow-[0_12px_30px_rgba(43,37,28,0.06)] transition active:scale-[0.98]"
+          >
+            <div className="aspect-[0.88] w-full bg-[#ebe3d8]">
+              <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+            </div>
+            <div className="space-y-3 p-3">
+              <div className="inline-flex rounded-full bg-[#dce7f2] px-3 py-1 text-xs font-semibold text-stone-800">
+                {item.category === "Bottoms" ? "Pants" : item.category}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {getItemTags(item).map((tag) => (
+                  <span key={tag} className="rounded-full bg-[#f6f2eb] px-2.5 py-1 text-[11px] font-medium text-stone-500">
+                    {tag === "All Season" ? t("allSeason") : tag === "Summer" ? t("summer") : tag === "Winter" ? t("winter") : tag === "Spring" ? t("spring") : tag === "Autumn" || tag === "Fall" ? t("autumn") : tag}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </button>
+        ))}
+      </div>
+
+      {filteredItems.length === 0 && (
+        <div className="mt-10 rounded-[24px] bg-white px-6 py-12 text-center text-stone-500 shadow-[0_12px_30px_rgba(43,37,28,0.06)]">
+          {isLoading ? t("loading") : t("closetEmpty")}
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={() => navigate("/add-item")}
+        className="fixed bottom-20 right-6 flex h-14 w-14 items-center justify-center rounded-full bg-[#a9c8b5] text-stone-900 shadow-[0_16px_28px_rgba(89,125,104,0.32)]"
+      >
+        <Plus className="h-6 w-6" />
+      </button>
+    </div>
+  );
+}

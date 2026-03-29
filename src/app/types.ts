@@ -1,0 +1,69 @@
+export type SupportedLanguage = "en" | "zh" | "ja";
+
+export interface ClosetItem {
+  id: string;
+  name: string;
+  category: string;
+  color: string;
+  brand?: string | null;
+  image: string;
+  price: number;
+  currency: string;
+  isFavorite: boolean;
+  season: string;
+  purchaseDate: string;
+  wearCount: number;
+}
+
+export interface MarketplaceItem {
+  id: string;
+  itemId?: string | null;
+  name: string;
+  category: string;
+  color: string;
+  brand?: string | null;
+  image: string;
+  price: number;
+  currency: string;
+  seller: string;
+  condition: string;
+  distance: string;
+  season: string;
+  isFavorite: boolean;
+  isNearby: boolean;
+}
+
+export interface Outfit {
+  id: string;
+  name: string;
+  itemIds: string[];
+  createdDate: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  text: string;
+  sender: "me" | "them";
+  createdAt: string;
+}
+
+export interface Profile {
+  username: string;
+  email: string;
+  totalItems: number;
+  listings: number;
+  favorites: number;
+}
+
+export interface SettingsData {
+  language: SupportedLanguage;
+}
+
+export interface BootstrapResponse {
+  items: ClosetItem[];
+  marketplaceItems: MarketplaceItem[];
+  outfits: Outfit[];
+  messages: ChatMessage[];
+  profile: Profile;
+  settings: SettingsData;
+}

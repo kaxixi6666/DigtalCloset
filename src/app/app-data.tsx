@@ -1,0 +1,174 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { api } from "./api";
+import type { BootstrapResponse, ChatMessage, ClosetItem, MarketplaceItem, Outfit, Profile, SupportedLanguage } from "./types";
+
+type AppDataContextValue = BootstrapResponse & {
+  isLoading: boolean;
+  createItem: (payload: {
+    name: string;
+    category: string;
+    color: string;
+    season: string;
+    purchase_date: string;
+    price: number;
+    currency: string;
+    image?: string | null;
+  }) => Promise<ClosetItem>;
+  deleteItem: (itemId: string) => Promise<void>;
+  markItemWorn: (itemId: string) => Promise<ClosetItem>;
+  sellItem: (itemId: string) => Promise<MarketplaceItem>;
+  toggleMarketplaceFavorite: (listingId: string) => Promise<MarketplaceItem>;
+  createOutfit: (itemIds: string[], name?: string) => Promise<Outfit>;
+  sendMessage: (text: string) => Promise<ChatMessage>;
+  updateLanguagePreference: (language: SupportedLanguage) => Promise<void>;
+  setProfile: (profile: Profile | ((current: Profile) => Profile)) => void;
+};
+
+const AppDataContext = createContext<AppDataContextValue | null>(null);
+
+const emptyState: BootstrapResponse = {
+  items: [],
+  marketplaceItems: [],
+  outfits: [],
+  messages: [],
+  profile: {
+    username: "Maya Chen",
+    email: "maya@example.com",
+    totalItems: 0,
+    listings: 0,
+    favorites: 0,
+  },
+  settings: {
+    language: "en",
+  },
+};
+
+function recomputeProfile(current: BootstrapResponse): Profile {
+  return {
+    ...current.profile,
+    totalItems: current.items.length,
+    listings: current.marketplaceItems.length,
+    favorites:
+      current.items.filter((item) => item.isFavorite).length +
+      current.marketplaceItems.filter((item) => item.isFavorite).length,
+  };
+}
+
+export function AppDataProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<BootstrapResponse>(emptyState);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.bootstrap().then((data) => {
+      if (!cancelled) {
+        setState(data);
+        setIsLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const value = useMemo<AppDataContextValue>(
+    () => ({
+      ...state,
+      isLoading,
+      async createItem(payload) {
+        const item = await api.createItem(payload);
+        setState((current) => {
+          const next = { ...current, items: [item, ...current.items] };
+          return { ...next, profile: recomputeProfile(next) };
+        });
+        return item;
+      },
+      async deleteItem(itemId) {
+        await api.deleteItem(itemId);
+        setState((current) => {
+          const next = {
+            ...current,
+            items: current.items.filter((item) => item.id !== itemId),
+            marketplaceItems: current.marketplaceItems.filter((item) => item.itemId !== itemId),
+            outfits: current.outfits.map((outfit) => ({
+              ...outfit,
+              itemIds: outfit.itemIds.filter((entry) => entry !== itemId),
+            })),
+          };
+          return { ...next, profile: recomputeProfile(next) };
+        });
+      },
+      async markItemWorn(itemId) {
+        const updated = await api.markItemWorn(itemId);
+        setState((current) => ({
+          ...current,
+          items: current.items.map((item) => (item.id === itemId ? updated : item)),
+        }));
+        return updated;
+      },
+      async sellItem(itemId) {
+        const listing = await api.sellItem(itemId);
+        setState((current) => {
+          const exists = current.marketplaceItems.some((item) => item.id === listing.id);
+          const next = {
+            ...current,
+            marketplaceItems: exists
+              ? current.marketplaceItems.map((item) => (item.id === listing.id ? listing : item))
+              : [listing, ...current.marketplaceItems],
+          };
+          return { ...next, profile: recomputeProfile(next) };
+        });
+        return listing;
+      },
+      async toggleMarketplaceFavorite(listingId) {
+        const updated = await api.toggleMarketplaceFavorite(listingId);
+        setState((current) => {
+          const next = {
+            ...current,
+            marketplaceItems: current.marketplaceItems.map((item) => (item.id === listingId ? updated : item)),
+          };
+          return { ...next, profile: recomputeProfile(next) };
+        });
+        return updated;
+      },
+      async createOutfit(itemIds, name = "New Outfit") {
+        const outfit = await api.createOutfit({ name, item_ids: itemIds });
+        setState((current) => ({ ...current, outfits: [outfit, ...current.outfits] }));
+        return outfit;
+      },
+      async sendMessage(text) {
+        const message = await api.sendMessage({ text, sender: "me" });
+        setState((current) => ({ ...current, messages: [...current.messages, message] }));
+        return message;
+      },
+      async updateLanguagePreference(language) {
+        await api.updateLanguage(language);
+        setState((current) => ({ ...current, settings: { language } }));
+      },
+      setProfile(profile) {
+        setState((current) => ({
+          ...current,
+          profile: typeof profile === "function" ? profile(current.profile) : profile,
+        }));
+      },
+    }),
+    [isLoading, state],
+  );
+
+  return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
+}
+
+export function useAppData() {
+  const context = useContext(AppDataContext);
+  if (!context) {
+    throw new Error("useAppData must be used within AppDataProvider");
+  }
+  return context;
+}
