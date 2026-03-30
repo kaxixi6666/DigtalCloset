@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import json
+import os
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "closet_plus.db"
+DB_PATH = Path(os.getenv("CLOSET_PLUS_DB_PATH", str(BASE_DIR / "closet_plus.db")))
 
 app = FastAPI(title="Closet+ API")
 app.add_middleware(

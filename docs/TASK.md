@@ -1,77 +1,42 @@
 # Active Task Memory
 
-## What Was Done
+## Current Refactor
+The repository is being reorganized into a clean three-area structure:
 
-### Product direction
-- Chose `src/` as the main path
-- Dropped the Compose-only direction as the primary implementation route
-- Kept the product as a mobile-first React web app with backend integration
+- `frontend/`
+- `backend/`
+- `docs/`
 
-### Frontend work completed
-- Reworked main screens into mobile-first app-like layouts
-- Added multilingual support:
-  - Simplified Chinese
-  - English
-  - Japanese
-- Added Settings language switching with:
-  - current language display
-  - modal selection
-  - confirm/cancel flow
-  - local persistence
-- Added image upload controls in Add Item:
-  - take photo
-  - choose from library
-- Added more color options and an `Other` option
-- Added login/register/settings/chat screens
+This is a structural refactor, not a product-direction change.
 
-### Backend work completed
-- Added Python FastAPI backend
-- Added SQLite persistence
-- Added seeded initial data
-- Added endpoints for:
-  - bootstrap
-  - item CRUD-related flows
-  - wear count updates
-  - selling items to marketplace
-  - outfit creation
-  - marketplace favorite toggling
-  - chat messages
-  - settings language update
-  - auth login/register
+## Work Already Completed
 
-### Data migration work completed
-- Removed frontend mock-data dependency from active screens
-- Replaced mock usage with API + shared app data context
-- Deleted `src/app/data/mockData.ts`
+### Product
+- main UI path kept in React, not Compose
+- multilingual support added
+- API-backed frontend state introduced
+- Python backend introduced
+- SQLite persistence introduced
 
-## Current State
-- Frontend build passes
-- Python backend file compiles
-- Local API on `127.0.0.1:8000` responds and persists changes
-- The app is now structured for real frontend-backend-database interaction
+### Frontend
+- screens updated to use real API flows
+- mock data removed from active path
+- app data context added
+- i18n added and settings language flow implemented
 
-## Things To Keep In Mind
-- The backend port `8000` may already be occupied by a local process
-- If frontend appears stale, check whether the correct backend instance is running
-- Database writes should be verified through API behavior, not only by checking a file path
-- Do not commit `backend/closet_plus.db`
+### Backend
+- FastAPI app created
+- bootstrap endpoint created
+- item, outfit, marketplace, chat, settings, auth flows added
 
-## Recommended Next Steps
-- Add user-facing success/error feedback for mutations
-  - add item
-  - delete item
-  - mark as worn
-  - sell item
-  - login/register
-  - language update
-- Add better validation:
-  - add item form
-  - login/register forms
-- Add loading/error states on API bootstrap and per-screen fetches
-- Add backend endpoint docs and possibly split `backend/main.py` into smaller modules
-- Add auth/session model if real user separation is needed
+## Current Repository Goal
+Align the physical directory structure with the intended long-term project layout so future work is easier to navigate.
 
-## Notable Decisions
-- Main UI implementation remains in React, not Compose
-- SQLite is acceptable for now because this repo is still local/dev-oriented
-- i18n is app-wide and stored locally on the frontend, with backend settings sync added
+## Immediate Next Checks
+- verify frontend still builds from `frontend/`
+- verify docs paths match the new layout
+- verify backend commands in docs are still correct
+
+## Ongoing Risks
+- stale references to old root-level `src/` paths in docs or scripts
+- local artifacts like `dist/`, `node_modules/`, `.vite/`, and `backend/closet_plus.db` can distract from the intended structure
