@@ -16,7 +16,7 @@ This is a structural refactor, not a product-direction change.
 - multilingual support added
 - API-backed frontend state introduced
 - Python backend introduced
-- SQLite persistence introduced
+- PostgreSQL persistence introduced
 
 ### Frontend
 - screens updated to use real API flows
@@ -39,4 +39,4 @@ Align the physical directory structure with the intended long-term project layou
 
 ## Ongoing Risks
 - stale references to old root-level `src/` paths in docs or scripts
-- local artifacts like `dist/`, `node_modules/`, `.vite/`, and `backend/closet_plus.db` can distract from the intended structure
+- local artifacts like `dist/`, `node_modules/`, `.vite/`, and local env files can distract from the intended structure

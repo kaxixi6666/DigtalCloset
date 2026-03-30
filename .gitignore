@@ -15,7 +15,6 @@ __pycache__/
 *.pyd
 *.sqlite3
 *.db
-backend/closet_plus.db
 
 venv/
 .env

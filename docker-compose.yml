@@ -1,13 +1,31 @@
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: digitalcloset-db
+    environment:
+      POSTGRES_DB: closetplus
+      POSTGRES_USER: closetplus
+      POSTGRES_PASSWORD: closetplus
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U closetplus -d closetplus"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: digitalcloset-backend
     environment:
-      CLOSET_PLUS_DB_PATH: /data/closet_plus.db
-    volumes:
-      - closetplus_data:/data
+      DATABASE_URL: postgresql://closetplus:closetplus@db:5432/closetplus
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "8000:8000"
 
@@ -24,4 +42,4 @@ services:
       - "5173:5173"
 
 volumes:
-  closetplus_data:
+  postgres_data:

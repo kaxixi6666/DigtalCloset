@@ -32,15 +32,17 @@ npm run dev
 ## Backend
 
 - Location: `backend/`
-- Stack: FastAPI + SQLite
+- Stack: FastAPI + PostgreSQL
 - Entry point: `backend/main.py`
 
 Run:
 
 ```bash
+docker compose up db -d
 source ~/miniconda3/etc/profile.d/conda.sh
 conda activate digitalcloset
 pip install -r backend/requirements.txt
+export DATABASE_URL=postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus
 uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -57,8 +59,8 @@ The `docs/` folder is the external memory and project index for:
 
 - Frontend API requests use `/api/*`
 - Vite proxies those requests to `http://127.0.0.1:8000`
-- Runtime database file is `backend/closet_plus.db`
-- The database file should not be committed
+- Backend reads the PostgreSQL connection string from `DATABASE_URL`
+- Default local database: `postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus`
 
 ## Docker
 
@@ -74,10 +76,11 @@ Access:
 
 - Frontend: `http://localhost:5173`
 - Backend: `http://localhost:8000`
+- PostgreSQL: `localhost:5432`
 
 Persistence:
 
-- SQLite data is stored in the named Docker volume `closetplus_data`
+- PostgreSQL data is stored in the named Docker volume `postgres_data`
 
 Stop:
 

@@ -37,7 +37,7 @@
 - `backend/main.py`: current single-file backend implementation
 - `backend/requirements.txt`: backend dependencies
 - `backend/app/`: placeholder for future modular structure
-- `backend/closet_plus.db`: runtime SQLite database
+- `docker-compose.yml`: local PostgreSQL, backend, and frontend services
 
 ## Documentation Map
 - `docs/PROJECT.md`: project overview and architecture

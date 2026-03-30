@@ -7,12 +7,12 @@ The active product implementation uses:
 
 - Frontend: React + Vite + TypeScript
 - Backend: FastAPI (Python)
-- Database: SQLite
+- Database: PostgreSQL
 
 ## Repository Layout
 
 - `frontend/`: web app source and frontend tooling
-- `backend/`: FastAPI app and SQLite persistence
+- `backend/`: FastAPI app and PostgreSQL integration
 - `docs/`: external memory, project index, and operating notes
 
 ## Frontend
@@ -49,7 +49,7 @@ The active product implementation uses:
 - `backend/app/`
 
 ### Responsibilities
-- initialize SQLite schema
+- initialize PostgreSQL schema
 - seed initial data
 - expose REST endpoints
 - persist state changes for app interactions
@@ -59,7 +59,7 @@ The active product implementation uses:
 - do not reintroduce frontend mock data as persistent state
 - use API-backed interactions for persisted features
 - use i18n resources for screen text
-- do not commit `backend/closet_plus.db`
+- keep PostgreSQL credentials out of Git-tracked files
 
 ## Environment Notes
 - Conda installation: `/Users/kaxixi/miniconda3`
@@ -75,7 +75,9 @@ npm run dev
 
 ### Backend
 ```bash
+docker compose up db -d
 source ~/miniconda3/etc/profile.d/conda.sh
 conda activate digitalcloset
+export DATABASE_URL=postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus
 uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```

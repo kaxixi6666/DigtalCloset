@@ -1,12 +1,13 @@
 # Database Notes
 
 ## Current Database
-- Engine: SQLite
-- Runtime file: `backend/closet_plus.db`
+- Engine: PostgreSQL
+- Default local database: `closetplus`
+- Default Docker service: `db`
 
 ## Important Rule
-- `backend/closet_plus.db` is runtime data
-- it should not be committed into Git
+- store connection details in environment variables
+- do not commit secrets into Git
 
 ## Schema Areas
 
@@ -60,3 +61,4 @@ Stores:
 ## Future Improvement
 - split schema and data access into modules under `backend/app/`
 - add migrations if the schema starts changing frequently
+- move credentials into an env file for non-Docker local development
