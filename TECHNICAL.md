@@ -95,8 +95,9 @@ Current schema areas:
 
 ### Container Architecture
 
-`docker-compose.yml` defines three services:
+`docker-compose.yml` defines four services:
 
+- `caddy`: reverse proxy for a portless frontend entrypoint and API forwarding
 - `db`: PostgreSQL 16
 - `backend`: FastAPI API container
 - `frontend`: Vite frontend container
@@ -150,8 +151,9 @@ docker compose up --build
 
 Access points:
 
-- Frontend: `http://localhost:5173`
-- Backend: `http://localhost:8000`
+- App entrypoint: `http://localhost`
+- Frontend dev server inside Docker: `frontend:5173`
+- Backend API inside Docker: `backend:8000`
 - PostgreSQL: `localhost:5432`
 
 Stop:
@@ -216,5 +218,6 @@ Tailscale requirements:
 
 - Frontend API requests use `/api/*`
 - Vite proxies local frontend API calls to `http://127.0.0.1:8000`
+- Docker deployments use Caddy as the external entrypoint so users can access the app without exposing the Vite port in the browser URL
 - Authentication UI currently stores a local token after successful login
 - PostgreSQL credentials should not be committed to Git-tracked config beyond local development defaults
