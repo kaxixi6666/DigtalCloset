@@ -21,7 +21,7 @@ jobs:
       DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
       DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
       DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
-      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '$HOME/digitalcloset' }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || 'digitalcloset' }}
       TAILSCALE_TAGS: ${{ vars.TAILSCALE_TAGS || 'tag:ci' }}
 
     steps:
@@ -54,12 +54,12 @@ jobs:
             --exclude "__pycache__" \
             --exclude "*.pyc" \
             -e "ssh -i ~/.ssh/deploy_key -p $DEPLOY_PORT" \
-            ./ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
+            ./ "$DEPLOY_USER@$DEPLOY_HOST:~/$DEPLOY_PATH/"
 
       - name: Deploy with Docker Compose
         run: |
           ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "
-            mkdir -p \"$DEPLOY_PATH\" &&
-            cd \"$DEPLOY_PATH\" &&
+            mkdir -p ~/$DEPLOY_PATH &&
+            cd ~/$DEPLOY_PATH &&
             docker compose up -d --build
           "
