@@ -22,6 +22,7 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       host: "0.0.0.0",
+      allowedHosts: ["puritsdlab", ".ts.net", "localhost", "127.0.0.1"],
       proxy: {
         "/api": {
           target: apiProxyTarget,
