@@ -2,7 +2,12 @@
 
 Closet+ is a mobile-first digital wardrobe and second-hand clothing marketplace.
 
-This repository contains the active web application, Python API, PostgreSQL setup, and project documentation.
+This repository now separates product-facing documentation from technical implementation notes.
+
+## Documents
+
+- [PRODUCT.md](/Users/kaxixi/Downloads/Digital Closet App UI/PRODUCT.md): product overview, user-facing capabilities, and feature scope
+- [TECHNICAL.md](/Users/kaxixi/Downloads/Digital Closet App UI/TECHNICAL.md): architecture, development workflow, infrastructure, CI/CD, and deployment setup
 
 ## Repository Structure
 
@@ -11,222 +16,14 @@ digitalcloset/
 ├── frontend/
 ├── backend/
 ├── docs/
+├── .github/
 ├── docker-compose.yml
-├── .gitignore
+├── PRODUCT.md
+├── TECHNICAL.md
 └── README.md
 ```
 
-## Current Technical Architecture
-
-### Frontend
-
-- Stack: React + Vite + TypeScript
-- Styling: utility-first Tailwind classes with custom neutral palette and mobile-first layouts
-- Routing: `react-router`
-- State:
-  - screen-level form state with React hooks such as `useState`
-  - shared app data through `AppDataProvider`
-  - language state through `I18nProvider`
-- API access:
-  - shared request helpers in `frontend/src/app/api.ts`
-  - `axios` is used for auth form flows such as login and register
-- UI coverage:
-  - closet
-  - item detail
-  - add item
-  - outfit builder
-  - marketplace
-  - favorites
-  - chat
-  - profile
-  - settings
-  - login
-  - register
-- Localization:
-  - supported languages: English, Simplified Chinese, Japanese
-  - system locale detection with English fallback
-  - language preference saved locally
-
-Important frontend files:
-
-- `frontend/src/app/App.tsx`
-- `frontend/src/app/routes.tsx`
-- `frontend/src/app/app-data.tsx`
-- `frontend/src/app/i18n.tsx`
-- `frontend/src/app/api.ts`
-- `frontend/src/app/components/screens/`
-
-### Backend
-
-- Stack: FastAPI + Python
-- Database driver: `psycopg` for PostgreSQL
-- Current structure: single-file API entry in `backend/main.py`
-- Responsibilities:
-  - initialize database tables on startup
-  - seed starter data
-  - expose REST endpoints for all major product flows
-  - persist user-facing interactions such as auth, settings, outfits, chat, and marketplace actions
-
-Current backend API areas:
-
-- bootstrap data
-- item retrieval and creation
-- item deletion and wear count updates
-- marketplace listing creation and favorite toggles
-- outfit creation
-- chat message persistence
-- language preference persistence
-- login and register
-
-Important backend files:
-
-- `backend/main.py`
-- `backend/requirements.txt`
-- `backend/Dockerfile`
-- `backend/app/`
-
-### Database
-
-- Engine: PostgreSQL
-- Local Docker service name: `db`
-- Default Docker database:
-  - database: `closetplus`
-  - user: `closetplus`
-- Connection string source: `DATABASE_URL`
-- Local default connection string:
-
-```text
-postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus
-```
-
-Current schema areas:
-
-- `users`
-- `settings`
-- `closet_items`
-- `marketplace_listings`
-- `outfits`
-- `outfit_items`
-- `chat_messages`
-
-### Container Architecture
-
-`docker-compose.yml` defines three services:
-
-- `db`: PostgreSQL 16
-- `backend`: FastAPI API container
-- `frontend`: Vite frontend container
-
-Persistent database storage is provided by the named Docker volume:
-
-- `postgres_data`
-
-### CI/CD Architecture
-
-The repository now includes GitHub Actions workflows for continuous integration and continuous deployment.
-
-- CI workflow: `.github/workflows/ci.yml`
-  - installs frontend dependencies
-  - builds the Vite frontend
-  - installs backend dependencies
-  - validates the FastAPI entry module with `py_compile`
-  - validates the Docker Compose configuration
-- CD workflow: `.github/workflows/deploy.yml`
-  - runs only after the CI workflow succeeds for a push to `main`
-  - joins your Tailscale network from the GitHub Actions runner by using a Tailscale OAuth client
-  - copies the repository to the remote machine over SSH with `rsync`
-  - runs `docker compose up -d --build` on the remote machine
-
-This means pushes to `main` can automatically trigger a rebuild and redeploy of the full stack on the target server.
-
-## Development Workflow
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-### Backend
-
-```bash
-docker compose up db -d
-source ~/miniconda3/etc/profile.d/conda.sh
-conda activate digitalcloset
-pip install -r backend/requirements.txt
-export DATABASE_URL=postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus
-uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-### Full Stack with Docker
-
-```bash
-docker compose up --build
-```
-
-Access points:
-
-- Frontend: `http://localhost:5173`
-- Backend: `http://localhost:8000`
-- PostgreSQL: `localhost:5432`
-
-Stop:
-
-```bash
-docker compose down
-```
-
-## Remote Access
-
-The project is currently set up to support remote access to the development machine through:
-
-- SSH
-- Tailscale
-
-This allows the app to be developed or operated from another computer without sitting at the desktop machine directly.
-
-## CI/CD Setup
-
-To enable automatic deployment from GitHub Actions, configure the following repository secrets:
-
-- `DEPLOY_HOST`: remote server Tailscale IP or MagicDNS hostname
-- `DEPLOY_USER`: remote Linux username
-- `DEPLOY_SSH_KEY`: private SSH key used by GitHub Actions to connect to the server
-- `TS_OAUTH_CLIENT_ID`: Tailscale OAuth client ID
-- `TS_OAUTH_SECRET`: Tailscale OAuth client secret
-
-Optional repository variables:
-
-- `DEPLOY_PORT`: SSH port, defaults to `22`
-- `DEPLOY_PATH`: remote project path, defaults to `~/digitalcloset`
-- `TAILSCALE_TAGS`: tags assigned to the ephemeral GitHub Actions node, defaults to `tag:ci`
-
-Remote machine requirements:
-
-- Docker and Docker Compose plugin installed
-- remote user can run `docker compose` without interactive sudo
-- the target path exists or can be created by the remote user
-- the machine is online in your Tailscale network
-- SSH access is available from the GitHub Actions runner after it joins Tailscale
-
-Deployment flow:
-
-1. Push code to `main`
-2. GitHub Actions runs CI
-3. If CI succeeds, GitHub Actions joins your Tailscale network
-4. The repository is synchronized to the deployment path
-5. Docker Compose rebuilds and restarts the application
-
-Tailscale requirements:
-
-1. Create a reusable tag for CI runners, for example `tag:ci`
-2. Create a Tailscale OAuth client with the writable `auth_keys` scope
-3. Allow that OAuth client to issue nodes with the same tag used in `TAILSCALE_TAGS`
-4. Store the OAuth client ID and secret in the GitHub repository secrets listed above
-
-## Documentation
+## Docs Folder
 
 The `docs/` directory acts as external memory and project index:
 
@@ -237,10 +34,3 @@ The `docs/` directory acts as external memory and project index:
 - `docs/backend.md`
 - `docs/CODE_MAP.md`
 - `docs/TASK.md`
-
-## Notes
-
-- Frontend API requests use `/api/*`
-- Vite proxies local frontend API calls to `http://127.0.0.1:8000`
-- Authentication UI currently stores a local token after successful login
-- PostgreSQL credentials should not be committed to Git-tracked config beyond local development defaults
