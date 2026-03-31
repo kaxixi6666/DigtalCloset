@@ -15,7 +15,7 @@ export function ItemDetailScreen() {
       <div className="flex min-h-full items-center justify-center bg-[#f7f4ef] p-6">
         <div className="rounded-[24px] bg-white p-8 text-center shadow-[0_12px_30px_rgba(43,37,28,0.06)]">
           <h2 className="text-xl font-semibold text-stone-900">{t("itemNotFound")}</h2>
-          <button type="button" onClick={() => navigate("/")} className="mt-4 text-sm font-medium text-[#7aa890]">
+          <button type="button" onClick={() => navigate("/closet")} className="mt-4 text-sm font-medium text-[#7aa890]">
             {t("backToCloset")}
           </button>
         </div>
@@ -112,7 +112,7 @@ export function ItemDetailScreen() {
             type="button"
             onClick={async () => {
               await deleteItem(item.id);
-              navigate("/");
+              navigate("/closet");
             }}
             className="flex w-full items-center justify-center gap-2 rounded-[18px] bg-red-500 px-4 py-4 text-sm font-semibold text-white"
           >

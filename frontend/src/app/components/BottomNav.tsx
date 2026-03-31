@@ -5,7 +5,7 @@ import { useI18n } from "../i18n";
 export function BottomNav() {
   const { t } = useI18n();
   const navItems = [
-    { to: "/", icon: Home, label: t("navCloset") },
+    { to: "/closet", icon: Home, label: t("navCloset") },
     { to: "/outfit", icon: Sparkles, label: t("navOutfit") },
     { to: "/marketplace", icon: ShoppingBag, label: t("navMarketplace") },
     { to: "/favorites", icon: Heart, label: t("navFavorites") },
@@ -19,7 +19,7 @@ export function BottomNav() {
           <NavLink
             key={item.to}
             to={item.to}
-            end={item.to === "/"}
+            end={item.to === "/closet"}
             className={({ isActive }) =>
               `flex flex-col items-center justify-center py-2 px-3 rounded-xl transition-all ${
                 isActive
