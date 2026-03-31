@@ -1,13 +1,13 @@
 import axios from "axios";
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
-
-const AUTH_TOKEN_STORAGE_KEY = "closet-plus-auth-token";
+import { AUTH_TOKEN_STORAGE_KEY, hasAuthToken } from "../../auth";
 
 export function LoginScreen() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { t } = useI18n();
   const { setProfile } = useAppData();
   const [email, setEmail] = useState("");
@@ -16,6 +16,14 @@ export function LoginScreen() {
   const [passwordError, setPasswordError] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const redirectTarget =
+    typeof location.state?.from === "string" && location.state.from.length > 0
+      ? location.state.from
+      : "/profile";
+
+  if (hasAuthToken()) {
+    return <Navigate to={redirectTarget} replace />;
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,7 +69,7 @@ export function LoginScreen() {
         username: response.data.username,
         email: response.data.email,
       }));
-      navigate("/");
+      navigate(redirectTarget, { replace: true });
     } catch (error) {
       if (axios.isAxiosError(error)) {
         const detail = error.response?.data?.detail;
@@ -80,6 +88,7 @@ export function LoginScreen() {
         <div className="text-center">
           <p className="text-[32px] font-semibold tracking-[-0.04em] text-stone-900">Closet+</p>
           <p className="mt-2 text-sm text-stone-500">{t("loginSubtitle")}</p>
+          <p className="mt-1 text-xs text-stone-400">{t("loginPrompt")}</p>
         </div>
 
         <form className="mt-8 grid gap-4" onSubmit={handleSubmit}>

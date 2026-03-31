@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate, Outlet, useLocation } from "react-router";
 import { Root } from "./components/Root";
 import { ClosetScreen } from "./components/screens/ClosetScreen";
 import { OutfitScreen } from "./components/screens/OutfitScreen";
@@ -11,28 +11,53 @@ import { ChatScreen } from "./components/screens/ChatScreen";
 import { SettingsScreen } from "./components/screens/SettingsScreen";
 import { LoginScreen } from "./components/screens/LoginScreen";
 import { RegisterScreen } from "./components/screens/RegisterScreen";
+import { hasAuthToken } from "./auth";
+
+function AuthRedirect() {
+  return <Navigate to={hasAuthToken() ? "/profile" : "/login"} replace />;
+}
+
+function RequireAuth() {
+  const location = useLocation();
+
+  if (!hasAuthToken()) {
+    const from = `${location.pathname}${location.search}${location.hash}`;
+    return <Navigate to="/login" replace state={{ from }} />;
+  }
+
+  return <Outlet />;
+}
 
 export const router = createBrowserRouter([
   {
     path: "/",
-    Component: Root,
+    Component: AuthRedirect,
+  },
+  {
+    Component: RequireAuth,
     children: [
-      { index: true, Component: ClosetScreen },
-      { path: "outfit", Component: OutfitScreen },
-      { path: "marketplace", Component: MarketplaceScreen },
-      { path: "favorites", Component: FavoritesScreen },
-      { path: "profile", Component: ProfileScreen },
-      { path: "chat", Component: ChatScreen },
-      { path: "settings", Component: SettingsScreen },
+      {
+        path: "/",
+        Component: Root,
+        children: [
+          { path: "closet", Component: ClosetScreen },
+          { path: "outfit", Component: OutfitScreen },
+          { path: "marketplace", Component: MarketplaceScreen },
+          { path: "favorites", Component: FavoritesScreen },
+          { path: "profile", Component: ProfileScreen },
+          { path: "chat", Component: ChatScreen },
+          { path: "settings", Component: SettingsScreen },
+        ],
+      },
+      {
+        path: "/item/:id",
+        Component: ItemDetailScreen,
+      },
+      {
+        path: "/add-item",
+        Component: AddItemScreen,
+      },
     ],
-  },
-  {
-    path: "/item/:id",
-    Component: ItemDetailScreen,
-  },
-  {
-    path: "/add-item",
-    Component: AddItemScreen,
   },
   {
     path: "/login",

@@ -1,13 +1,13 @@
 import axios from "axios";
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
-
-const AUTH_TOKEN_STORAGE_KEY = "closet-plus-auth-token";
+import { AUTH_TOKEN_STORAGE_KEY, hasAuthToken } from "../../auth";
 
 export function RegisterScreen() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { t } = useI18n();
   const { setProfile } = useAppData();
   const [username, setUsername] = useState("");
@@ -20,6 +20,14 @@ export function RegisterScreen() {
   const [confirmPasswordError, setConfirmPasswordError] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const redirectTarget =
+    typeof location.state?.from === "string" && location.state.from.length > 0
+      ? location.state.from
+      : "/profile";
+
+  if (hasAuthToken()) {
+    return <Navigate to={redirectTarget} replace />;
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -92,7 +100,7 @@ export function RegisterScreen() {
         username: registerResponse.data.username,
         email: registerResponse.data.email,
       }));
-      navigate("/");
+      navigate(redirectTarget, { replace: true });
     } catch (error) {
       if (axios.isAxiosError(error)) {
         const detail = error.response?.data?.detail;
@@ -110,12 +118,12 @@ export function RegisterScreen() {
       <div className="w-full max-w-[420px] rounded-[28px] border border-stone-200/80 bg-white p-7 shadow-[0_20px_60px_rgba(43,37,28,0.10)]">
         <div className="text-center">
           <p className="text-[32px] font-semibold tracking-[-0.04em] text-stone-900">Closet+</p>
-          <p className="mt-2 text-sm text-stone-500">{t("loginSubtitle")}</p>
+          <p className="mt-2 text-sm text-stone-500">{t("registerSubtitle")}</p>
         </div>
 
         <form className="mt-8 grid gap-4" onSubmit={handleSubmit}>
           <label className="grid gap-2">
-            <span className="text-sm font-medium text-stone-700">{t("username")}</span>
+            <span className="text-sm font-medium text-stone-700">{t("nickname")}</span>
             <input
               value={username}
               onChange={(event) => {
@@ -188,7 +196,11 @@ export function RegisterScreen() {
 
         <div className="mt-5 text-center text-sm text-stone-500">
           {t("haveAccount")}{" "}
-          <Link to="/login" className="font-semibold text-stone-900 underline-offset-4 hover:underline">
+          <Link
+            to="/login"
+            state={location.state}
+            className="font-semibold text-stone-900 underline-offset-4 hover:underline"
+          >
             {t("login")}
           </Link>
         </div>

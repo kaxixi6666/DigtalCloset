@@ -2,8 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
-
-const AUTH_TOKEN_STORAGE_KEY = "closet-plus-auth-token";
+import { AUTH_TOKEN_STORAGE_KEY } from "../../auth";
 
 export function ProfileScreen() {
   const navigate = useNavigate();
@@ -15,7 +14,7 @@ export function ProfileScreen() {
     { label: t("favoritesTitle"), value: profile.favorites },
   ];
   const menuItems = [
-    { label: t("myCloset"), onClick: () => navigate("/") },
+    { label: t("myCloset"), onClick: () => navigate("/closet") },
     { label: t("myListings"), onClick: () => navigate("/marketplace") },
     { label: t("favoritesMenu"), onClick: () => navigate("/favorites") },
     { label: t("settings"), onClick: () => navigate("/settings") },
