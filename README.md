@@ -121,6 +121,24 @@ Persistent database storage is provided by the named Docker volume:
 
 - `postgres_data`
 
+### CI/CD Architecture
+
+The repository now includes GitHub Actions workflows for continuous integration and continuous deployment.
+
+- CI workflow: `.github/workflows/ci.yml`
+  - installs frontend dependencies
+  - builds the Vite frontend
+  - installs backend dependencies
+  - validates the FastAPI entry module with `py_compile`
+  - validates the Docker Compose configuration
+- CD workflow: `.github/workflows/deploy.yml`
+  - runs only after the CI workflow succeeds for a push to `main`
+  - joins your Tailscale network from the GitHub Actions runner
+  - copies the repository to the remote machine over SSH with `rsync`
+  - runs `docker compose up -d --build` on the remote machine
+
+This means pushes to `main` can automatically trigger a rebuild and redeploy of the full stack on the target server.
+
 ## Development Workflow
 
 ### Frontend
@@ -168,6 +186,36 @@ The project is currently set up to support remote access to the development mach
 - Tailscale
 
 This allows the app to be developed or operated from another computer without sitting at the desktop machine directly.
+
+## CI/CD Setup
+
+To enable automatic deployment from GitHub Actions, configure the following repository secrets:
+
+- `DEPLOY_HOST`: remote server Tailscale IP or MagicDNS hostname
+- `DEPLOY_USER`: remote Linux username
+- `DEPLOY_SSH_KEY`: private SSH key used by GitHub Actions to connect to the server
+- `TAILSCALE_AUTHKEY`: Tailscale auth key used by the GitHub Actions runner to join your tailnet
+
+Optional repository variables:
+
+- `DEPLOY_PORT`: SSH port, defaults to `22`
+- `DEPLOY_PATH`: remote project path, defaults to `~/digitalcloset`
+
+Remote machine requirements:
+
+- Docker and Docker Compose plugin installed
+- remote user can run `docker compose` without interactive sudo
+- the target path exists or can be created by the remote user
+- the machine is online in your Tailscale network
+- SSH access is available from the GitHub Actions runner after it joins Tailscale
+
+Deployment flow:
+
+1. Push code to `main`
+2. GitHub Actions runs CI
+3. If CI succeeds, GitHub Actions joins your Tailscale network
+4. The repository is synchronized to the deployment path
+5. Docker Compose rebuilds and restarts the application
 
 ## Documentation
 
