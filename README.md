@@ -133,7 +133,7 @@ The repository now includes GitHub Actions workflows for continuous integration 
   - validates the Docker Compose configuration
 - CD workflow: `.github/workflows/deploy.yml`
   - runs only after the CI workflow succeeds for a push to `main`
-  - joins your Tailscale network from the GitHub Actions runner
+  - joins your Tailscale network from the GitHub Actions runner by using a Tailscale OAuth client
   - copies the repository to the remote machine over SSH with `rsync`
   - runs `docker compose up -d --build` on the remote machine
 
@@ -194,12 +194,14 @@ To enable automatic deployment from GitHub Actions, configure the following repo
 - `DEPLOY_HOST`: remote server Tailscale IP or MagicDNS hostname
 - `DEPLOY_USER`: remote Linux username
 - `DEPLOY_SSH_KEY`: private SSH key used by GitHub Actions to connect to the server
-- `TAILSCALE_AUTHKEY`: Tailscale auth key used by the GitHub Actions runner to join your tailnet
+- `TS_OAUTH_CLIENT_ID`: Tailscale OAuth client ID
+- `TS_OAUTH_SECRET`: Tailscale OAuth client secret
 
 Optional repository variables:
 
 - `DEPLOY_PORT`: SSH port, defaults to `22`
 - `DEPLOY_PATH`: remote project path, defaults to `~/digitalcloset`
+- `TAILSCALE_TAGS`: tags assigned to the ephemeral GitHub Actions node, defaults to `tag:ci`
 
 Remote machine requirements:
 
@@ -216,6 +218,13 @@ Deployment flow:
 3. If CI succeeds, GitHub Actions joins your Tailscale network
 4. The repository is synchronized to the deployment path
 5. Docker Compose rebuilds and restarts the application
+
+Tailscale requirements:
+
+1. Create a reusable tag for CI runners, for example `tag:ci`
+2. Create a Tailscale OAuth client with the writable `auth_keys` scope
+3. Allow that OAuth client to issue nodes with the same tag used in `TAILSCALE_TAGS`
+4. Store the OAuth client ID and secret in the GitHub repository secrets listed above
 
 ## Documentation
 
