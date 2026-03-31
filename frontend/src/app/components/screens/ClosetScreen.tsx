@@ -130,7 +130,7 @@ export function ClosetScreen() {
       <button
         type="button"
         onClick={() => navigate("/add-item")}
-        className="fixed bottom-20 right-6 flex h-14 w-14 items-center justify-center rounded-full bg-[#a9c8b5] text-stone-900 shadow-[0_16px_28px_rgba(89,125,104,0.32)]"
+        className="fixed bottom-20 right-6 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-[#a9c8b5] text-stone-900 shadow-[0_16px_28px_rgba(89,125,104,0.32)]"
       >
         <Plus className="h-6 w-6" />
       </button>
