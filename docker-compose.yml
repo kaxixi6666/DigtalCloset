@@ -1,7 +1,6 @@
 services:
   db:
     image: postgres:16-alpine
-    container_name: digitalcloset-db
     environment:
       POSTGRES_DB: closetplus
       POSTGRES_USER: closetplus
@@ -20,7 +19,6 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: digitalcloset-backend
     environment:
       DATABASE_URL: postgresql://closetplus:closetplus@db:5432/closetplus
     depends_on:
@@ -33,7 +31,6 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: digitalcloset-frontend
     environment:
       VITE_API_PROXY_TARGET: http://backend:8000
     depends_on:
