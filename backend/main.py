@@ -729,7 +729,11 @@ def login(payload: AuthPayload) -> dict[str, Any]:
         )
         if not user:
             raise HTTPException(status_code=401, detail="Invalid credentials")
-        return {"username": user["username"], "email": user["email"]}
+        return {
+            "username": user["username"],
+            "email": user["email"],
+            "token": uuid4().hex,
+        }
 
 
 @app.post("/api/auth/register")

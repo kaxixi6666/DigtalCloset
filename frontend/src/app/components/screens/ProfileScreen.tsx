@@ -3,6 +3,8 @@ import { useNavigate } from "react-router";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 
+const AUTH_TOKEN_STORAGE_KEY = "closet-plus-auth-token";
+
 export function ProfileScreen() {
   const navigate = useNavigate();
   const { t } = useI18n();
@@ -18,6 +20,11 @@ export function ProfileScreen() {
     { label: t("favoritesMenu"), onClick: () => navigate("/favorites") },
     { label: t("settings"), onClick: () => navigate("/settings") },
   ];
+
+  function handleLogout() {
+    localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    navigate("/login");
+  }
 
   return (
     <div className="min-h-full bg-[#f7f4ef] px-4 pb-10 pt-6">
@@ -52,6 +59,14 @@ export function ProfileScreen() {
           </button>
         ))}
       </div>
+
+      <button
+        type="button"
+        onClick={handleLogout}
+        className="mt-5 w-full rounded-[22px] border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-600 transition hover:bg-red-100"
+      >
+        {t("logout")}
+      </button>
     </div>
   );
 }
