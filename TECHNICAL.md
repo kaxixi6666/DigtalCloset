@@ -171,7 +171,7 @@ The project is set up to support remote access to the development machine throug
 
 To enable automatic deployment from GitHub Actions, configure the following repository secrets:
 
-- `DEPLOY_HOST`: remote server Tailscale IP or MagicDNS hostname
+- `DEPLOY_HOST`: remote private deployment host, such as a MagicDNS hostname or other private hostname
 - `DEPLOY_USER`: remote Linux username
 - `DEPLOY_SSH_KEY`: private SSH key used by GitHub Actions to connect to the server
 - `TS_OAUTH_CLIENT_ID`: Tailscale OAuth client ID
@@ -182,6 +182,12 @@ Optional repository variables:
 - `DEPLOY_PORT`: SSH port, defaults to `22`
 - `DEPLOY_PATH`: remote project path, defaults to `~/digitalcloset`
 - `TAILSCALE_TAGS`: tags assigned to the ephemeral GitHub Actions node, defaults to `tag:ci`
+
+Deployment host guidance:
+
+- prefer a private MagicDNS hostname or another private hostname over exposing a raw machine IP
+- keep deployment traffic inside the Tailscale network when possible
+- avoid documenting or hardcoding personal desktop IP addresses in repository files
 
 Remote machine requirements:
 
