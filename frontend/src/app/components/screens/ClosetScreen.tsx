@@ -6,14 +6,33 @@ import type { ClosetItem } from "../../types";
 import { useI18n } from "../../i18n";
 
 const currencyOptions = ["JPY", "RMB", "USD", "EUR", "THB"] as const;
+type CurrencyCode = (typeof currencyOptions)[number];
 
-const totalValueByCurrency = {
-  JPY: (value: number) => `¥${Math.round(value * 110).toLocaleString()}`,
-  RMB: (value: number) => `CN¥${Math.round(value * 7.1).toLocaleString()}`,
-  USD: (value: number) => `$${Math.round(value).toLocaleString()}`,
-  EUR: (value: number) => `€${Math.round(value * 0.92).toLocaleString()}`,
-  THB: (value: number) => `฿${Math.round(value * 36).toLocaleString()}`,
-} satisfies Record<(typeof currencyOptions)[number], (value: number) => string>;
+const usdExchangeRate = {
+  JPY: 110,
+  RMB: 7.1,
+  USD: 1,
+  EUR: 0.92,
+  THB: 36,
+} satisfies Record<CurrencyCode, number>;
+
+const currencyPrefix = {
+  JPY: "¥",
+  RMB: "CN¥",
+  USD: "$",
+  EUR: "€",
+  THB: "฿",
+} satisfies Record<CurrencyCode, string>;
+
+const formatCurrency = (currency: CurrencyCode, value: number) => {
+  return `${currencyPrefix[currency]}${Math.round(value).toLocaleString()}`;
+};
+
+const convertCurrency = (value: number, from: string, to: CurrencyCode) => {
+  const sourceCurrency = currencyOptions.includes(from as CurrencyCode) ? (from as CurrencyCode) : "USD";
+  const usdValue = value / usdExchangeRate[sourceCurrency];
+  return usdValue * usdExchangeRate[to];
+};
 
 const getItemTags = (item: ClosetItem) => {
   const seasons = item.season ? item.season.split("/").map((tag) => tag.trim()) : ["All Season"];
@@ -46,7 +65,7 @@ export function ClosetScreen() {
     });
   }, [items, selectedFilter]);
 
-  const totalValueUsd = items.reduce((sum, item) => sum + item.price, 0);
+  const totalValue = items.reduce((sum, item) => sum + convertCurrency(item.price, item.currency, selectedCurrency), 0);
 
   return (
     <div className="min-h-full bg-[#f7f4ef] px-4 pb-28 pt-6">
@@ -71,7 +90,7 @@ export function ClosetScreen() {
             <ChevronDown className="h-4 w-4" />
           </button>
         </div>
-        <div className="text-4xl font-bold tracking-[-0.04em] text-stone-900">{totalValueByCurrency[selectedCurrency](totalValueUsd)}</div>
+        <div className="text-4xl font-bold tracking-[-0.04em] text-stone-900">{formatCurrency(selectedCurrency, totalValue)}</div>
       </section>
 
       <div className="mt-4 flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
