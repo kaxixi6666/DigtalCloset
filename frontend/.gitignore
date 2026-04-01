@@ -3,3 +3,8 @@ dist/
 build/
 .env
 .DS_Store
+android/.gradle/
+android/local.properties
+android/app/build/
+android/build/
+android/captures/

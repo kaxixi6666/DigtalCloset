@@ -5,6 +5,7 @@
 ### Frontend
 
 - Stack: React + Vite + TypeScript
+- Mobile packaging: Capacitor with Android project scaffolding in `frontend/android`
 - Styling: utility-first Tailwind classes with custom neutral palette and mobile-first layouts
 - Routing: `react-router`
 - State:
@@ -38,6 +39,8 @@ Important frontend files:
 - `frontend/src/app/app-data.tsx`
 - `frontend/src/app/i18n.tsx`
 - `frontend/src/app/api.ts`
+- `frontend/capacitor.config.json`
+- `frontend/android/`
 - `frontend/src/app/components/screens/`
 
 ### Backend
@@ -131,6 +134,24 @@ cd frontend
 npm install
 npm run dev
 ```
+
+### Android Packaging with Capacitor
+
+The frontend can still run as a normal web app, and the same built assets can also be packaged as an Android app through Capacitor.
+
+Common commands:
+
+```bash
+cd frontend
+npm run android:sync
+npm run android:open
+```
+
+Workflow:
+
+1. `npm run android:sync` builds the Vite app and copies the web assets into `frontend/android`
+2. `npm run android:open` opens the generated Android project in Android Studio
+3. In Android Studio, use `Build > Build Bundle(s) / APK(s) > Build APK(s)` or create an AAB for Play Store distribution
 
 ### Backend
 
