@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, ChevronDown } from "lucide-react";
 import { useNavigate } from "react-router";
+import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import type { ClosetItem, Outfit } from "../../types";
 import { useI18n } from "../../i18n";
@@ -46,11 +47,13 @@ const getOutfitPreviewItems = (outfit: Outfit, items: ClosetItem[]) => {
 export function ClosetScreen() {
   const navigate = useNavigate();
   const { language, t } = useI18n();
-  const { items, outfits, deleteItem, isLoading } = useAppData();
+  const { items, outfits, deleteItem, deleteOutfit, isLoading } = useAppData();
   const [selectedFilter, setSelectedFilter] = useState("All");
   const [selectedCurrency, setSelectedCurrency] = useState<(typeof currencyOptions)[number]>(() =>
     language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD",
   );
+  const [outfitPendingDelete, setOutfitPendingDelete] = useState<(Outfit & { previewItems: ClosetItem[] }) | null>(null);
+  const [isDeletingOutfit, setIsDeletingOutfit] = useState(false);
 
   useEffect(() => {
     setSelectedCurrency(language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD");
@@ -135,9 +138,11 @@ export function ClosetScreen() {
       <div className="mt-5 grid grid-cols-2 gap-3">
         {showingSets
           ? outfitCards.map((outfit) => (
-              <div
+              <button
                 key={outfit.id}
-                className="overflow-hidden rounded-[22px] bg-white text-left shadow-[0_12px_30px_rgba(43,37,28,0.06)]"
+                type="button"
+                onClick={() => setOutfitPendingDelete(outfit)}
+                className="overflow-hidden rounded-[22px] bg-white text-left shadow-[0_12px_30px_rgba(43,37,28,0.06)] transition active:scale-[0.98]"
               >
                 <div className="grid aspect-[0.88] grid-cols-2 grid-rows-2 gap-1 bg-[#ebe3d8] p-1">
                   {outfit.previewItems.slice(0, 4).map((item) => (
@@ -156,7 +161,7 @@ export function ClosetScreen() {
                     <div className="mt-1 text-xs text-stone-500">{outfit.createdDate}</div>
                   </div>
                 </div>
-              </div>
+              </button>
             ))
           : filteredItems.map((item) => (
               <button
@@ -201,6 +206,41 @@ export function ClosetScreen() {
       >
         <Plus className="h-6 w-6" />
       </button>
+
+      {outfitPendingDelete && (
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/35 px-4 pb-6 pt-12">
+          <div className="w-full max-w-md rounded-[24px] bg-white p-5 shadow-[0_18px_40px_rgba(43,37,28,0.18)]">
+            <div className="text-lg font-semibold text-stone-900">{t("deleteSetTitle")}</div>
+            <p className="mt-2 text-sm text-stone-500">{t("deleteSetDescription")}</p>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setOutfitPendingDelete(null)}
+                className="rounded-[18px] border border-stone-200 bg-white px-4 py-3.5 text-sm font-semibold text-stone-900"
+              >
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingOutfit}
+                onClick={async () => {
+                  try {
+                    setIsDeletingOutfit(true);
+                    await deleteOutfit(outfitPendingDelete.id);
+                    setOutfitPendingDelete(null);
+                    toast.success(t("setDeleted"));
+                  } finally {
+                    setIsDeletingOutfit(false);
+                  }
+                }}
+                className="rounded-[18px] bg-[#a9c8b5] px-4 py-3.5 text-sm font-semibold text-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isDeletingOutfit ? t("saving") : t("confirm")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

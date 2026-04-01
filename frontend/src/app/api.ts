@@ -93,6 +93,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  deleteOutfit: (outfitId: string) =>
+    request<{ ok: boolean }>(`/api/outfits/${outfitId}`, {
+      method: "DELETE",
+    }),
   sendMessage: (payload: { text: string; sender: "me" | "them" }) =>
     request<ChatMessage>("/api/chat/messages", {
       method: "POST",

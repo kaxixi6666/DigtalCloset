@@ -830,6 +830,17 @@ def create_outfit(payload: OutfitCreate, x_closet_user_email: str | None = Heade
         }
 
 
+@app.delete("/api/outfits/{outfit_id}")
+def delete_outfit(outfit_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, bool]:
+    with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
+        outfit = fetch_one(connection, "SELECT id FROM outfits WHERE id = %s AND user_id = %s", (outfit_id, user["id"]))
+        if not outfit:
+            raise HTTPException(status_code=404, detail="Outfit not found")
+        execute(connection, "DELETE FROM outfits WHERE id = %s AND user_id = %s", (outfit_id, user["id"]))
+        return {"ok": True}
+
+
 @app.post("/api/chat/messages")
 def create_message(payload: MessageCreate, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
     with get_db() as connection:
