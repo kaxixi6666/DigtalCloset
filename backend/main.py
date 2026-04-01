@@ -49,6 +49,10 @@ class MessageCreate(BaseModel):
     sender: str
 
 
+class MarketplaceMessageCreate(BaseModel):
+    text: str
+
+
 class LanguageUpdate(BaseModel):
     language: str
 
@@ -134,6 +138,17 @@ def parse_listing(row: dict[str, Any]) -> dict[str, Any]:
         "season": row["season"],
         "isFavorite": to_bool(row["is_favorite"]),
         "isNearby": to_bool(row["is_nearby"]),
+    }
+
+
+def parse_marketplace_message(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": str(row["id"]),
+        "listingId": row["listing_id"],
+        "authorUserId": row["user_id"],
+        "authorName": row["username"],
+        "text": row["text"],
+        "createdAt": row["created_at"],
     }
 
 
@@ -324,6 +339,18 @@ def init_db() -> None:
             )
             """,
         )
+        execute(
+            connection,
+            """
+            CREATE TABLE IF NOT EXISTS marketplace_messages (
+                id SERIAL PRIMARY KEY,
+                listing_id TEXT NOT NULL REFERENCES marketplace_listings (id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+                text TEXT NOT NULL,
+                created_at TIMESTAMP NOT NULL
+            )
+            """,
+        )
 
         if scalar(connection, "SELECT COUNT(*) FROM users") == 0:
             execute(
@@ -352,6 +379,8 @@ def init_db() -> None:
             execute(connection, "UPDATE marketplace_listings SET user_id = %s WHERE user_id IS NULL", (first_user_id,))
             execute(connection, "UPDATE outfits SET user_id = %s WHERE user_id IS NULL", (first_user_id,))
             execute(connection, "UPDATE chat_messages SET user_id = %s WHERE user_id IS NULL", (first_user_id,))
+
+        execute(connection, "DELETE FROM marketplace_listings WHERE id IN ('m1', 'm2', 'm3')")
 
         if scalar(connection, "SELECT COUNT(*) FROM closet_items") == 0:
             seed_items = [
@@ -461,71 +490,6 @@ def init_db() -> None:
                     INSERT INTO closet_items (
                         id, user_id, name, category, color, brand, image, price, currency, is_favorite, season, purchase_date, wear_count, created_at
                     ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    """,
-                    (seed[0], first_user_id, *seed[1:], datetime.utcnow()),
-                )
-
-        if scalar(connection, "SELECT COUNT(*) FROM marketplace_listings") == 0:
-            seed_listings = [
-                (
-                    "m1",
-                    "1",
-                    "Classic White T-Shirt",
-                    "Tops",
-                    "White",
-                    "Uniqlo",
-                    "https://images.unsplash.com/photo-1643881080033-e67069c5e4df?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
-                    12.0,
-                    "USD",
-                    "Sarah M.",
-                    "Good",
-                    "0.8 km",
-                    "All Season",
-                    False,
-                    True,
-                ),
-                (
-                    "m2",
-                    "2",
-                    "Cozy Beige Sweater",
-                    "Tops",
-                    "Beige",
-                    "H&M",
-                    "https://images.unsplash.com/photo-1773747310819-ae0ca63f5385?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
-                    28.0,
-                    "USD",
-                    "Mike J.",
-                    "Good",
-                    "2.0 km",
-                    "Winter",
-                    True,
-                    False,
-                ),
-                (
-                    "m3",
-                    "3",
-                    "Slim Fit Denim Jeans",
-                    "Bottoms",
-                    "Blue",
-                    "Levi's",
-                    "https://images.unsplash.com/photo-1639602182178-2dc689354103?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
-                    35.0,
-                    "USD",
-                    "Emma L.",
-                    "Excellent",
-                    "1.2 km",
-                    "All Season",
-                    False,
-                    True,
-                ),
-            ]
-            for seed in seed_listings:
-                execute(
-                    connection,
-                    """
-                    INSERT INTO marketplace_listings (
-                        id, user_id, item_id, name, category, color, brand, image, price, currency, seller, condition_label, distance_label, season, is_favorite, is_nearby, created_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     (seed[0], first_user_id, *seed[1:], datetime.utcnow()),
                 )
@@ -714,6 +678,84 @@ def toggle_marketplace_favorite(listing_id: str) -> dict[str, Any]:
         )
         row = fetch_one(connection, "SELECT * FROM marketplace_listings WHERE id = %s", (listing_id,))
         return parse_listing(row)
+
+
+@app.get("/api/marketplace/{listing_id}")
+def get_marketplace_listing(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+    with get_db() as connection:
+        require_user(connection, x_closet_user_email)
+        row = fetch_one(
+            connection,
+            """
+            SELECT
+                l.*,
+                COALESCE(i.purchase_date, '') AS purchase_date,
+                COALESCE(i.wear_count, 0) AS wear_count
+            FROM marketplace_listings l
+            LEFT JOIN closet_items i ON i.id = l.item_id
+            WHERE l.id = %s
+            """,
+            (listing_id,),
+        )
+        if not row:
+            raise HTTPException(status_code=404, detail="Listing not found")
+        listing = parse_listing(row)
+        listing["purchaseDate"] = row["purchase_date"]
+        listing["wearCount"] = row["wear_count"]
+        return listing
+
+
+@app.get("/api/marketplace/{listing_id}/messages")
+def get_marketplace_messages(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> list[dict[str, Any]]:
+    with get_db() as connection:
+        require_user(connection, x_closet_user_email)
+        listing = fetch_one(connection, "SELECT id FROM marketplace_listings WHERE id = %s", (listing_id,))
+        if not listing:
+            raise HTTPException(status_code=404, detail="Listing not found")
+        return [
+            parse_marketplace_message(row)
+            for row in fetch_all(
+                connection,
+                """
+                SELECT m.id, m.listing_id, m.user_id, m.text, m.created_at, u.username
+                FROM marketplace_messages m
+                JOIN users u ON u.id = m.user_id
+                WHERE m.listing_id = %s
+                ORDER BY m.id ASC
+                """,
+                (listing_id,),
+            )
+        ]
+
+
+@app.post("/api/marketplace/{listing_id}/messages")
+def create_marketplace_message(
+    listing_id: str,
+    payload: MarketplaceMessageCreate,
+    x_closet_user_email: str | None = Header(default=None),
+) -> dict[str, Any]:
+    with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
+        listing = fetch_one(connection, "SELECT id FROM marketplace_listings WHERE id = %s", (listing_id,))
+        if not listing:
+            raise HTTPException(status_code=404, detail="Listing not found")
+        row = fetch_one(
+            connection,
+            """
+            INSERT INTO marketplace_messages (listing_id, user_id, text, created_at)
+            VALUES (%s, %s, %s, %s)
+            RETURNING id, listing_id, user_id, text, created_at
+            """,
+            (listing_id, user["id"], payload.text, datetime.utcnow()),
+        )
+        return {
+            "id": str(row["id"]),
+            "listingId": row["listing_id"],
+            "authorUserId": row["user_id"],
+            "authorName": user["username"],
+            "text": row["text"],
+            "createdAt": row["created_at"],
+        }
 
 
 @app.post("/api/outfits")

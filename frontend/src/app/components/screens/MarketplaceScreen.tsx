@@ -4,6 +4,14 @@ import { useNavigate } from "react-router";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 
+const currencySymbols: Record<string, string> = {
+  JPY: "¥",
+  RMB: "CN¥",
+  USD: "$",
+  EUR: "€",
+  THB: "฿",
+};
+
 const priceFilters = ["Any Price", "Under ¥3000", "Under ¥5000"];
 const distanceFilters = ["Any Distance", "0.8 km", "1.2 km", "2.0 km"];
 const seasonFilters = ["Any Season", "Summer", "Winter", "All Season"];
@@ -113,11 +121,11 @@ export function MarketplaceScreen() {
               key={item.id}
               role="button"
               tabIndex={0}
-              onClick={() => navigate(`/item/${item.itemId ?? item.id}`)}
+              onClick={() => navigate(`/marketplace/${item.id}`)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {
                   event.preventDefault();
-                  navigate(`/item/${item.itemId ?? item.id}`);
+                  navigate(`/marketplace/${item.id}`);
                 }
               }}
               className="w-full overflow-hidden rounded-[24px] bg-white text-left shadow-[0_14px_30px_rgba(43,37,28,0.06)]"
@@ -137,9 +145,12 @@ export function MarketplaceScreen() {
               </div>
               <div className="grid gap-3 p-4">
                 <div className="flex items-center justify-between">
-                  <div className="text-lg font-semibold text-stone-900">¥{(item.price * 110).toLocaleString()}</div>
+                  <div className="text-lg font-semibold text-stone-900">
+                    {currencySymbols[item.currency] ?? `${item.currency} `}
+                    {Math.round(item.price).toLocaleString()}
+                  </div>
                   <span className="rounded-full bg-[#f6f2eb] px-3 py-1 text-xs font-medium text-stone-600">
-                    {item.price > 30 ? t("excellent") : t("good")}
+                    {item.condition === "Excellent" ? t("excellent") : item.condition === "Good" ? t("good") : item.condition}
                   </span>
                 </div>
                 <div className="flex gap-2 text-xs font-medium text-stone-500">

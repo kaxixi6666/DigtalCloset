@@ -11,6 +11,7 @@ import { ChatScreen } from "./components/screens/ChatScreen";
 import { SettingsScreen } from "./components/screens/SettingsScreen";
 import { LoginScreen } from "./components/screens/LoginScreen";
 import { RegisterScreen } from "./components/screens/RegisterScreen";
+import { MarketplaceDetailScreen } from "./components/screens/MarketplaceDetailScreen";
 import { hasAuthToken } from "./auth";
 
 function AuthRedirect() {
@@ -56,6 +57,10 @@ export const router = createBrowserRouter([
       {
         path: "/add-item",
         Component: AddItemScreen,
+      },
+      {
+        path: "/marketplace/:listingId",
+        Component: MarketplaceDetailScreen,
       },
     ],
   },

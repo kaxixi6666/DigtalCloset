@@ -34,6 +34,20 @@ export interface MarketplaceItem {
   isNearby: boolean;
 }
 
+export interface MarketplaceListingDetail extends MarketplaceItem {
+  purchaseDate: string;
+  wearCount: number;
+}
+
+export interface MarketplaceMessage {
+  id: string;
+  listingId: string;
+  authorUserId: number;
+  authorName: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface Outfit {
   id: string;
   name: string;

@@ -1,6 +1,15 @@
 import { Capacitor } from "@capacitor/core";
 import { getAuthUserEmail } from "./auth";
-import type { BootstrapResponse, ChatMessage, ClosetItem, MarketplaceItem, Outfit, SupportedLanguage } from "./types";
+import type {
+  BootstrapResponse,
+  ChatMessage,
+  ClosetItem,
+  MarketplaceItem,
+  MarketplaceListingDetail,
+  MarketplaceMessage,
+  Outfit,
+  SupportedLanguage,
+} from "./types";
 
 function normalizeBaseUrl(url: string | undefined) {
   return url?.trim().replace(/\/+$/, "") ?? "";
@@ -65,6 +74,13 @@ export const api = {
   toggleMarketplaceFavorite: (listingId: string) =>
     request<MarketplaceItem>(`/api/marketplace/${listingId}/favorite`, {
       method: "POST",
+    }),
+  getMarketplaceListing: (listingId: string) => request<MarketplaceListingDetail>(`/api/marketplace/${listingId}`),
+  getMarketplaceMessages: (listingId: string) => request<MarketplaceMessage[]>(`/api/marketplace/${listingId}/messages`),
+  createMarketplaceMessage: (listingId: string, payload: { text: string }) =>
+    request<MarketplaceMessage>(`/api/marketplace/${listingId}/messages`, {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
   createOutfit: (payload: { name: string; item_ids: string[] }) =>
     request<Outfit>("/api/outfits", {
