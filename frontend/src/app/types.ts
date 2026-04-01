@@ -1,4 +1,4 @@
-export type SupportedLanguage = "en" | "zh" | "ja";
+export type SupportedLanguage = "en" | "zh" | "ja" | "th";
 
 export interface ClosetItem {
   id: string;

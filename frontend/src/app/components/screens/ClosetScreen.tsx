@@ -5,13 +5,14 @@ import { useAppData } from "../../app-data";
 import type { ClosetItem } from "../../types";
 import { useI18n } from "../../i18n";
 
-const currencyOptions = ["JPY", "RMB", "USD", "EUR"] as const;
+const currencyOptions = ["JPY", "RMB", "USD", "EUR", "THB"] as const;
 
 const totalValueByCurrency = {
   JPY: (value: number) => `¥${Math.round(value * 110).toLocaleString()}`,
-  RMB: (value: number) => `¥${Math.round(value * 7.1).toLocaleString()}`,
+  RMB: (value: number) => `CN¥${Math.round(value * 7.1).toLocaleString()}`,
   USD: (value: number) => `$${Math.round(value).toLocaleString()}`,
   EUR: (value: number) => `€${Math.round(value * 0.92).toLocaleString()}`,
+  THB: (value: number) => `฿${Math.round(value * 36).toLocaleString()}`,
 } satisfies Record<(typeof currencyOptions)[number], (value: number) => string>;
 
 const getItemTags = (item: ClosetItem) => {

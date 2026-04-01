@@ -7,7 +7,7 @@ import { useI18n } from "../../i18n";
 
 const categories = ["Tops", "Bottoms", "Dresses", "Shoes", "Outerwear", "Accessories"];
 const seasons = ["Spring", "Summer", "Autumn", "Winter"];
-const currencies = ["JPY", "USD", "EUR"];
+const currencies = ["JPY", "RMB", "USD", "EUR", "THB"];
 
 export function AddItemScreen() {
   const navigate = useNavigate();

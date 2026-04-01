@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-export type SupportedLanguage = "en" | "zh" | "ja";
+export type SupportedLanguage = "en" | "zh" | "ja" | "th";
 
 type TranslationParams = Record<string, string | number>;
 
@@ -88,6 +88,7 @@ const resources = {
     languageZh: "中文",
     languageEn: "English",
     languageJa: "日本語",
+    languageTh: "ไทย",
     confirm: "Confirm",
     loginTitle: "Login",
     loginSubtitle: "Digital Closet App",
@@ -202,6 +203,7 @@ const resources = {
     languageZh: "中文",
     languageEn: "English",
     languageJa: "日本語",
+    languageTh: "ไทย",
     confirm: "确定",
     loginTitle: "登录",
     loginSubtitle: "数字衣橱应用",
@@ -316,6 +318,7 @@ const resources = {
     languageZh: "中文",
     languageEn: "English",
     languageJa: "日本語",
+    languageTh: "ไทย",
     confirm: "確定",
     loginTitle: "ログイン",
     loginSubtitle: "デジタルクローゼットアプリ",
@@ -349,6 +352,121 @@ const resources = {
     autumn: "秋",
     winter: "冬",
   },
+  th: {
+    navCloset: "ตู้เสื้อผ้า",
+    navOutfit: "ลุค",
+    navMarketplace: "ตลาด",
+    navFavorites: "รายการโปรด",
+    navProfile: "โปรไฟล์",
+    closetTitle: "ตู้เสื้อผ้าของฉัน",
+    totalValue: "มูลค่ารวม",
+    closetEmpty: "ไม่มีไอเท็มที่ตรงกับตัวกรองนี้",
+    filterAll: "ทั้งหมด",
+    filterSummer: "ฤดูร้อน",
+    filterWinter: "ฤดูหนาว",
+    filterTops: "เสื้อ",
+    filterPants: "กางเกง",
+    itemDetailTitle: "รายละเอียดไอเท็ม",
+    itemNotFound: "ไม่พบไอเท็ม",
+    backToCloset: "กลับไปที่ตู้เสื้อผ้า",
+    category: "หมวดหมู่",
+    season: "ฤดูกาล",
+    purchaseDate: "วันที่ซื้อ",
+    price: "ราคา",
+    wearCount: "จำนวนครั้งที่สวม",
+    markAsWorn: "ทำเครื่องหมายว่าใส่แล้ว",
+    addToOutfit: "เพิ่มไปยังลุค",
+    sellThisItem: "ขายไอเท็มนี้",
+    dangerZone: "โซนอันตราย",
+    deleteItem: "ลบไอเท็ม",
+    deleteDescription: "ลบไอเท็มนี้ออกจากตู้เสื้อผ้าอย่างถาวร",
+    addItemTitle: "เพิ่มไอเท็ม",
+    image: "รูปภาพ",
+    uploadImage: "อัปโหลดรูปภาพ",
+    takePhoto: "ถ่ายรูป",
+    chooseFromLibrary: "เลือกจากคลังรูป",
+    imageSelected: "เลือกรูปภาพแล้ว",
+    save: "บันทึก",
+    saving: "กำลังบันทึก...",
+    itemSaveSuccess: "บันทึกไอเท็มเรียบร้อยแล้ว",
+    itemSaveError: "บันทึกไอเท็มไม่สำเร็จ โปรดลองอีกครั้ง",
+    cancel: "ยกเลิก",
+    seasons: "ฤดูกาล",
+    color: "สี",
+    other: "อื่นๆ",
+    currency: "สกุลเงิน",
+    outfitBuilderTitle: "สร้างลุค",
+    selectedItemsPreview: "พรีวิวไอเท็มที่เลือก",
+    selectTwoToFour: "เลือก 2-4 ชิ้นเพื่อสร้างลุค",
+    selectedCount: "เลือกแล้ว {{count}} ชิ้น",
+    collagePlaceholder: "พรีวิวลุคของคุณจะแสดงที่นี่",
+    saveOutfit: "บันทึกลุค",
+    clearSelection: "ล้างการเลือก",
+    selected: "เลือกแล้ว",
+    marketplaceTitle: "มาร์เก็ตเพลส",
+    anyPrice: "ราคาใดก็ได้",
+    under3000: "ต่ำกว่า ¥3000",
+    under5000: "ต่ำกว่า ¥5000",
+    anyDistance: "ระยะทางใดก็ได้",
+    anySeason: "ฤดูกาลใดก็ได้",
+    nearby: "ใกล้เคียง",
+    excellent: "ดีเยี่ยม",
+    good: "ดี",
+    favoritesTitle: "รายการโปรด",
+    noFavoritesYet: "ยังไม่มีรายการโปรด",
+    chatTitle: "แชท",
+    typeMessage: "พิมพ์ข้อความ",
+    send: "ส่ง",
+    profileTitle: "โปรไฟล์",
+    totalItems: "จำนวนไอเท็มทั้งหมด",
+    listings: "รายการขาย",
+    myCloset: "ตู้เสื้อผ้าของฉัน",
+    myListings: "รายการขายของฉัน",
+    logout: "ออกจากระบบ",
+    settings: "การตั้งค่า",
+    settingsTitle: "การตั้งค่า",
+    language: "ภาษา",
+    currentLanguage: "ภาษาปัจจุบัน",
+    selectLanguage: "เลือกภาษา",
+    languageDescription: "เลือกภาษาของแอป การตั้งค่านี้จะถูกบันทึกไว้ในอุปกรณ์นี้",
+    followSystem: "ภาษาเริ่มต้นจะอิงตามภาษาของระบบ",
+    languageZh: "中文",
+    languageEn: "English",
+    languageJa: "日本語",
+    languageTh: "ไทย",
+    confirm: "ยืนยัน",
+    loginTitle: "เข้าสู่ระบบ",
+    loginSubtitle: "แอปตู้เสื้อผ้าดิจิทัล",
+    loginPrompt: "กรอกอีเมลและรหัสผ่านเพื่อดำเนินการต่อ",
+    registerTitle: "สมัครสมาชิก",
+    registerSubtitle: "สร้างบัญชีด้วยอีเมลและชื่อเล่น",
+    email: "อีเมล",
+    password: "รหัสผ่าน",
+    username: "ชื่อผู้ใช้",
+    nickname: "ชื่อเล่น",
+    confirmPassword: "ยืนยันรหัสผ่าน",
+    signIn: "เข้าสู่ระบบ",
+    createAccount: "สร้างบัญชี",
+    noAccount: "ยังไม่มีบัญชี?",
+    haveAccount: "มีบัญชีอยู่แล้ว?",
+    register: "สมัครสมาชิก",
+    signUp: "สมัครสมาชิก",
+    usernameRequired: "กรุณากรอกชื่อผู้ใช้",
+    login: "เข้าสู่ระบบ",
+    emailRequired: "กรุณากรอกอีเมล",
+    passwordRequired: "กรุณากรอกรหัสผ่าน",
+    loginFailed: "เข้าสู่ระบบไม่สำเร็จ โปรดลองอีกครั้ง",
+    registerFailed: "สร้างบัญชีไม่สำเร็จ โปรดลองอีกครั้ง",
+    passwordMismatch: "รหัสผ่านไม่ตรงกัน",
+    unsupportedLocaleFallback: "หากระบบไม่รองรับภาษา จะใช้ภาษาอังกฤษเป็นค่าเริ่มต้น",
+    loading: "กำลังโหลด...",
+    favoritesMenu: "รายการโปรด",
+    allSeason: "ทุกฤดูกาล",
+    spring: "ฤดูใบไม้ผลิ",
+    summer: "ฤดูร้อน",
+    autumn: "ฤดูใบไม้ร่วง",
+    winter: "ฤดูหนาว",
+  },
 } as const;
 
 type TranslationKey = keyof typeof resources.en;
@@ -357,10 +475,11 @@ function resolveSystemLanguage(): SupportedLanguage {
   const locales = navigator.languages && navigator.languages.length > 0 ? navigator.languages : [navigator.language];
   const match = locales
     .map((locale) => locale.toLowerCase())
-    .find((locale) => locale.startsWith("zh") || locale.startsWith("ja") || locale.startsWith("en"));
+    .find((locale) => locale.startsWith("zh") || locale.startsWith("ja") || locale.startsWith("th") || locale.startsWith("en"));
 
   if (match?.startsWith("zh")) return "zh";
   if (match?.startsWith("ja")) return "ja";
+  if (match?.startsWith("th")) return "th";
   return "en";
 }
 
@@ -383,7 +502,7 @@ const I18nContext = createContext<I18nContextValue | null>(null);
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<SupportedLanguage>(() => {
     const saved = localStorage.getItem(STORAGE_KEY) as SupportedLanguage | null;
-    if (saved === "en" || saved === "zh" || saved === "ja") return saved;
+    if (saved === "en" || saved === "zh" || saved === "ja" || saved === "th") return saved;
     return resolveSystemLanguage();
   });
 

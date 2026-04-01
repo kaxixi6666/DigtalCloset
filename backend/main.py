@@ -764,7 +764,7 @@ def create_message(payload: MessageCreate, x_closet_user_email: str | None = Hea
 
 @app.put("/api/settings/language")
 def update_language(payload: LanguageUpdate, x_closet_user_email: str | None = Header(default=None)) -> dict[str, str]:
-    if payload.language not in {"en", "zh", "ja"}:
+    if payload.language not in {"en", "zh", "ja", "th"}:
         raise HTTPException(status_code=400, detail="Unsupported language")
     with get_db() as connection:
         user = require_user(connection, x_closet_user_email)

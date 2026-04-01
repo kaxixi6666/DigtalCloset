@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useAppData } from "../../app-data";
 import { useI18n, type SupportedLanguage } from "../../i18n";
 
-const languages: SupportedLanguage[] = ["zh", "en", "ja"];
+const languages: SupportedLanguage[] = ["ja", "zh", "en", "th"];
 
 export function SettingsScreen() {
   const navigate = useNavigate();
@@ -18,6 +18,7 @@ export function SettingsScreen() {
       zh: t("languageZh"),
       en: t("languageEn"),
       ja: t("languageJa"),
+      th: t("languageTh"),
     }),
     [t],
   );

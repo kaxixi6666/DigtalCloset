@@ -3,6 +3,14 @@ import { ArrowLeft, Trash2 } from "lucide-react";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 
+const currencySymbols: Record<string, string> = {
+  JPY: "¥",
+  RMB: "CN¥",
+  USD: "$",
+  EUR: "€",
+  THB: "฿",
+};
+
 export function ItemDetailScreen() {
   const navigate = useNavigate();
   const { t } = useI18n();
@@ -69,7 +77,7 @@ export function ItemDetailScreen() {
             <div className="flex items-center justify-between">
               <span className="text-stone-500">{t("price")}</span>
               <span className="font-semibold text-stone-900">
-                {item.currency === "USD" ? "$" : item.currency === "EUR" ? "€" : "¥"}
+                {currencySymbols[item.currency] ?? `${item.currency} `}
                 {Math.round(item.price).toLocaleString()}
               </span>
             </div>
