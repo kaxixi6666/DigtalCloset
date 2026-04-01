@@ -2,7 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
-import { AUTH_TOKEN_STORAGE_KEY } from "../../auth";
+import { clearAuthSession } from "../../auth";
 
 export function ProfileScreen() {
   const navigate = useNavigate();
@@ -21,7 +21,7 @@ export function ProfileScreen() {
   ];
 
   function handleLogout() {
-    localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    clearAuthSession();
     navigate("/login");
   }
 

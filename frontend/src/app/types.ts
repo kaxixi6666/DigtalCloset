@@ -18,6 +18,7 @@ export interface ClosetItem {
 export interface MarketplaceItem {
   id: string;
   itemId?: string | null;
+  ownerUserId?: number | null;
   name: string;
   category: string;
   color: string;
@@ -48,6 +49,7 @@ export interface ChatMessage {
 }
 
 export interface Profile {
+  id: number;
   username: string;
   email: string;
   totalItems: number;

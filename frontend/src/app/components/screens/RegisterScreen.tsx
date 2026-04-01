@@ -3,13 +3,13 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
-import { AUTH_TOKEN_STORAGE_KEY, hasAuthToken } from "../../auth";
+import { hasAuthToken, setAuthSession } from "../../auth";
 
 export function RegisterScreen() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useI18n();
-  const { setProfile } = useAppData();
+  const { reloadBootstrap, setProfile } = useAppData();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -77,6 +77,7 @@ export function RegisterScreen() {
       setSubmitError("");
 
       const registerResponse = await axios.post<{
+        id: number;
         username: string;
         email: string;
       }>("/api/auth/register", {
@@ -86,6 +87,7 @@ export function RegisterScreen() {
       });
 
       const loginResponse = await axios.post<{
+        id: number;
         username: string;
         email: string;
         token: string;
@@ -94,12 +96,14 @@ export function RegisterScreen() {
         password,
       });
 
-      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, loginResponse.data.token);
+      setAuthSession(loginResponse.data.token, loginResponse.data.email);
       setProfile((current) => ({
         ...current,
+        id: registerResponse.data.id,
         username: registerResponse.data.username,
         email: registerResponse.data.email,
       }));
+      await reloadBootstrap();
       navigate(redirectTarget, { replace: true });
     } catch (error) {
       if (axios.isAxiosError(error)) {

@@ -3,13 +3,13 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
-import { AUTH_TOKEN_STORAGE_KEY, hasAuthToken } from "../../auth";
+import { hasAuthToken, setAuthSession } from "../../auth";
 
 export function LoginScreen() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useI18n();
-  const { setProfile } = useAppData();
+  const { reloadBootstrap, setProfile } = useAppData();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [emailError, setEmailError] = useState("");
@@ -55,6 +55,7 @@ export function LoginScreen() {
       setSubmitError("");
 
       const response = await axios.post<{
+        id: number;
         username: string;
         email: string;
         token: string;
@@ -63,12 +64,14 @@ export function LoginScreen() {
         password,
       });
 
-      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, response.data.token);
+      setAuthSession(response.data.token, response.data.email);
       setProfile((current) => ({
         ...current,
+        id: response.data.id,
         username: response.data.username,
         email: response.data.email,
       }));
+      await reloadBootstrap();
       navigate(redirectTarget, { replace: true });
     } catch (error) {
       if (axios.isAxiosError(error)) {

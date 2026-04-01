@@ -11,6 +11,7 @@ import type { BootstrapResponse, ChatMessage, ClosetItem, MarketplaceItem, Outfi
 
 type AppDataContextValue = BootstrapResponse & {
   isLoading: boolean;
+  reloadBootstrap: () => Promise<void>;
   createItem: (payload: {
     name: string;
     category: string;
@@ -39,6 +40,7 @@ const emptyState: BootstrapResponse = {
   outfits: [],
   messages: [],
   profile: {
+    id: 1,
     username: "Maya Chen",
     email: "maya@example.com",
     totalItems: 0,
@@ -54,16 +56,22 @@ function recomputeProfile(current: BootstrapResponse): Profile {
   return {
     ...current.profile,
     totalItems: current.items.length,
-    listings: current.marketplaceItems.length,
+    listings: current.marketplaceItems.filter((item) => item.ownerUserId === current.profile.id).length,
     favorites:
       current.items.filter((item) => item.isFavorite).length +
-      current.marketplaceItems.filter((item) => item.isFavorite).length,
+      current.marketplaceItems.filter((item) => item.isFavorite && item.ownerUserId === current.profile.id).length,
   };
 }
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<BootstrapResponse>(emptyState);
   const [isLoading, setIsLoading] = useState(true);
+
+  async function loadBootstrap() {
+    const data = await api.bootstrap();
+    setState(data);
+    setIsLoading(false);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -82,6 +90,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     () => ({
       ...state,
       isLoading,
+      async reloadBootstrap() {
+        await loadBootstrap();
+      },
       async createItem(payload) {
         const item = await api.createItem(payload);
         setState((current) => {

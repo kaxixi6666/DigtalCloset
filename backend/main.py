@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Iterator
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from psycopg import Connection, connect
@@ -120,6 +120,7 @@ def parse_listing(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": row["id"],
         "itemId": row["item_id"],
+        "ownerUserId": row.get("user_id"),
         "name": row["name"],
         "category": row["category"],
         "color": row["color"],
@@ -136,17 +137,40 @@ def parse_listing(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def fetch_bootstrap(connection: Connection[Any]) -> dict[str, Any]:
+def resolve_user(connection: Connection[Any], email: str | None) -> dict[str, Any] | None:
+    if email:
+        user = fetch_one(connection, "SELECT id, username, email FROM users WHERE email = %s", (email,))
+        if user:
+            return user
+    return fetch_one(connection, "SELECT id, username, email FROM users ORDER BY id LIMIT 1")
+
+
+def require_user(connection: Connection[Any], email: str | None) -> dict[str, Any]:
+    user = resolve_user(connection, email)
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    return user
+
+
+def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[str, Any]:
     items = [
         parse_item(row)
-        for row in fetch_all(connection, "SELECT * FROM closet_items ORDER BY created_at DESC")
+        for row in fetch_all(
+            connection,
+            "SELECT * FROM closet_items WHERE user_id = %s ORDER BY created_at DESC",
+            (user["id"],),
+        )
     ]
     listings = [
         parse_listing(row)
         for row in fetch_all(connection, "SELECT * FROM marketplace_listings ORDER BY created_at DESC")
     ]
     outfits: list[dict[str, Any]] = []
-    for outfit in fetch_all(connection, "SELECT * FROM outfits ORDER BY created_at DESC"):
+    for outfit in fetch_all(
+        connection,
+        "SELECT * FROM outfits WHERE user_id = %s ORDER BY created_at DESC",
+        (user["id"],),
+    ):
         item_ids = [
             row["item_id"]
             for row in fetch_all(
@@ -170,10 +194,14 @@ def fetch_bootstrap(connection: Connection[Any]) -> dict[str, Any]:
             "sender": row["sender"],
             "createdAt": row["created_at"],
         }
-        for row in fetch_all(connection, "SELECT * FROM chat_messages ORDER BY id ASC")
+        for row in fetch_all(
+            connection,
+            "SELECT * FROM chat_messages WHERE user_id = %s ORDER BY id ASC",
+            (user["id"],),
+        )
     ]
-    profile = fetch_one(connection, "SELECT username, email FROM users ORDER BY id LIMIT 1")
-    settings = fetch_one(connection, "SELECT language FROM settings WHERE id = 1")
+    settings = fetch_one(connection, "SELECT language FROM settings WHERE id = %s", (user["id"],))
+    listing_count = scalar(connection, "SELECT COUNT(*) FROM marketplace_listings WHERE user_id = %s", (user["id"],))
 
     return {
         "items": items,
@@ -181,12 +209,13 @@ def fetch_bootstrap(connection: Connection[Any]) -> dict[str, Any]:
         "outfits": outfits,
         "messages": messages,
         "profile": {
-            "username": profile["username"] if profile else "Maya Chen",
-            "email": profile["email"] if profile else "maya@example.com",
+            "id": user["id"],
+            "username": user["username"],
+            "email": user["email"],
             "totalItems": len(items),
-            "listings": len(listings),
+            "listings": listing_count or 0,
             "favorites": len([item for item in items if item["isFavorite"]])
-            + len([item for item in listings if item["isFavorite"]]),
+            + len([item for item in listings if item["isFavorite"] and item.get("ownerUserId") == user["id"]]),
         },
         "settings": {
             "language": settings["language"] if settings else "en",
@@ -221,6 +250,7 @@ def init_db() -> None:
             """
             CREATE TABLE IF NOT EXISTS closet_items (
                 id TEXT PRIMARY KEY,
+                user_id INTEGER REFERENCES users (id) ON DELETE CASCADE,
                 name TEXT NOT NULL,
                 category TEXT NOT NULL,
                 color TEXT NOT NULL,
@@ -241,6 +271,7 @@ def init_db() -> None:
             """
             CREATE TABLE IF NOT EXISTS marketplace_listings (
                 id TEXT PRIMARY KEY,
+                user_id INTEGER REFERENCES users (id) ON DELETE CASCADE,
                 item_id TEXT REFERENCES closet_items (id) ON DELETE SET NULL,
                 name TEXT NOT NULL,
                 category TEXT NOT NULL,
@@ -264,6 +295,7 @@ def init_db() -> None:
             """
             CREATE TABLE IF NOT EXISTS outfits (
                 id TEXT PRIMARY KEY,
+                user_id INTEGER REFERENCES users (id) ON DELETE CASCADE,
                 name TEXT NOT NULL,
                 created_date TEXT NOT NULL,
                 created_at TIMESTAMP NOT NULL
@@ -285,6 +317,7 @@ def init_db() -> None:
             """
             CREATE TABLE IF NOT EXISTS chat_messages (
                 id SERIAL PRIMARY KEY,
+                user_id INTEGER REFERENCES users (id) ON DELETE CASCADE,
                 text TEXT NOT NULL,
                 sender TEXT NOT NULL,
                 created_at TIMESTAMP NOT NULL
@@ -299,12 +332,26 @@ def init_db() -> None:
                 ("Maya Chen", "maya@example.com", "password123"),
             )
 
+        first_user_id = scalar(connection, "SELECT id FROM users ORDER BY id LIMIT 1")
+
+        execute(connection, "ALTER TABLE closet_items ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
+        execute(connection, "ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
+        execute(connection, "ALTER TABLE outfits ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
+        execute(connection, "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
+
         if scalar(connection, "SELECT COUNT(*) FROM settings") == 0:
             execute(
                 connection,
                 "INSERT INTO settings (id, language) VALUES (1, %s)",
                 ("en",),
             )
+
+        if first_user_id is not None:
+            execute(connection, "UPDATE settings SET id = %s WHERE id = 1 AND NOT EXISTS (SELECT 1 FROM settings WHERE id = %s)", (first_user_id, first_user_id))
+            execute(connection, "UPDATE closet_items SET user_id = %s WHERE user_id IS NULL", (first_user_id,))
+            execute(connection, "UPDATE marketplace_listings SET user_id = %s WHERE user_id IS NULL", (first_user_id,))
+            execute(connection, "UPDATE outfits SET user_id = %s WHERE user_id IS NULL", (first_user_id,))
+            execute(connection, "UPDATE chat_messages SET user_id = %s WHERE user_id IS NULL", (first_user_id,))
 
         if scalar(connection, "SELECT COUNT(*) FROM closet_items") == 0:
             seed_items = [
@@ -412,10 +459,10 @@ def init_db() -> None:
                     connection,
                     """
                     INSERT INTO closet_items (
-                        id, name, category, color, brand, image, price, currency, is_favorite, season, purchase_date, wear_count, created_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        id, user_id, name, category, color, brand, image, price, currency, is_favorite, season, purchase_date, wear_count, created_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
-                    (*seed, datetime.utcnow()),
+                    (seed[0], first_user_id, *seed[1:], datetime.utcnow()),
                 )
 
         if scalar(connection, "SELECT COUNT(*) FROM marketplace_listings") == 0:
@@ -477,10 +524,10 @@ def init_db() -> None:
                     connection,
                     """
                     INSERT INTO marketplace_listings (
-                        id, item_id, name, category, color, brand, image, price, currency, seller, condition_label, distance_label, season, is_favorite, is_nearby, created_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        id, user_id, item_id, name, category, color, brand, image, price, currency, seller, condition_label, distance_label, season, is_favorite, is_nearby, created_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
-                    (*seed, datetime.utcnow()),
+                    (seed[0], first_user_id, *seed[1:], datetime.utcnow()),
                 )
 
         if scalar(connection, "SELECT COUNT(*) FROM outfits") == 0:
@@ -491,8 +538,8 @@ def init_db() -> None:
             for outfit_id, name, created_date in outfits:
                 execute(
                     connection,
-                    "INSERT INTO outfits (id, name, created_date, created_at) VALUES (%s, %s, %s, %s)",
-                    (outfit_id, name, created_date, datetime.utcnow()),
+                    "INSERT INTO outfits (id, user_id, name, created_date, created_at) VALUES (%s, %s, %s, %s, %s)",
+                    (outfit_id, first_user_id, name, created_date, datetime.utcnow()),
                 )
             for outfit_id, item_id in [
                 ("o1", "1"),
@@ -517,8 +564,8 @@ def init_db() -> None:
             ]:
                 execute(
                     connection,
-                    "INSERT INTO chat_messages (text, sender, created_at) VALUES (%s, %s, %s)",
-                    (text, sender, datetime.utcnow()),
+                    "INSERT INTO chat_messages (user_id, text, sender, created_at) VALUES (%s, %s, %s, %s)",
+                    (first_user_id, text, sender, datetime.utcnow()),
                 )
 
 
@@ -528,9 +575,10 @@ def startup_event() -> None:
 
 
 @app.get("/api/bootstrap")
-def get_bootstrap() -> dict[str, Any]:
+def get_bootstrap(x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
     with get_db() as connection:
-        return fetch_bootstrap(connection)
+        user = require_user(connection, x_closet_user_email)
+        return fetch_bootstrap(connection, user)
 
 
 @app.get("/api/items/{item_id}")
@@ -543,22 +591,24 @@ def get_item(item_id: str) -> dict[str, Any]:
 
 
 @app.post("/api/items")
-def create_item(payload: ItemCreate) -> dict[str, Any]:
+def create_item(payload: ItemCreate, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
     item_id = uuid4().hex[:8]
     image = (
         payload.image
         or "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080"
     )
     with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
         execute(
             connection,
             """
             INSERT INTO closet_items (
-                id, name, category, color, brand, image, price, currency, is_favorite, season, purchase_date, wear_count, created_at
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, FALSE, %s, %s, 0, %s)
+                id, user_id, name, category, color, brand, image, price, currency, is_favorite, season, purchase_date, wear_count, created_at
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE, %s, %s, 0, %s)
             """,
             (
                 item_id,
+                user["id"],
                 payload.name,
                 payload.category,
                 payload.color,
@@ -576,32 +626,35 @@ def create_item(payload: ItemCreate) -> dict[str, Any]:
 
 
 @app.delete("/api/items/{item_id}")
-def delete_item(item_id: str) -> dict[str, bool]:
+def delete_item(item_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, bool]:
     with get_db() as connection:
-        execute(connection, "DELETE FROM closet_items WHERE id = %s", (item_id,))
+        user = require_user(connection, x_closet_user_email)
+        execute(connection, "DELETE FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user["id"]))
         execute(connection, "DELETE FROM marketplace_listings WHERE item_id = %s", (item_id,))
         execute(connection, "DELETE FROM outfit_items WHERE item_id = %s", (item_id,))
         return {"ok": True}
 
 
 @app.post("/api/items/{item_id}/wear")
-def mark_item_worn(item_id: str) -> dict[str, Any]:
+def mark_item_worn(item_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
     with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
         execute(
             connection,
-            "UPDATE closet_items SET wear_count = wear_count + 1 WHERE id = %s",
-            (item_id,),
+            "UPDATE closet_items SET wear_count = wear_count + 1 WHERE id = %s AND user_id = %s",
+            (item_id, user["id"]),
         )
-        row = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s", (item_id,))
+        row = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user["id"]))
         if not row:
             raise HTTPException(status_code=404, detail="Item not found")
         return parse_item(row)
 
 
 @app.post("/api/items/{item_id}/sell")
-def sell_item(item_id: str) -> dict[str, Any]:
+def sell_item(item_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
     with get_db() as connection:
-        item = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s", (item_id,))
+        user = require_user(connection, x_closet_user_email)
+        item = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user["id"]))
         if not item:
             raise HTTPException(status_code=404, detail="Item not found")
 
@@ -618,11 +671,12 @@ def sell_item(item_id: str) -> dict[str, Any]:
             connection,
             """
             INSERT INTO marketplace_listings (
-                id, item_id, name, category, color, brand, image, price, currency, seller, condition_label, distance_label, season, is_favorite, is_nearby, created_at
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE, TRUE, %s)
+                id, user_id, item_id, name, category, color, brand, image, price, currency, seller, condition_label, distance_label, season, is_favorite, is_nearby, created_at
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE, TRUE, %s)
             """,
             (
                 listing_id,
+                user["id"],
                 item["id"],
                 item["name"],
                 item["category"],
@@ -631,7 +685,7 @@ def sell_item(item_id: str) -> dict[str, Any]:
                 item["image"],
                 item["price"],
                 item["currency"],
-                "Maya Chen",
+                user["username"],
                 "Good",
                 "0.8 km",
                 item["season"],
@@ -663,14 +717,15 @@ def toggle_marketplace_favorite(listing_id: str) -> dict[str, Any]:
 
 
 @app.post("/api/outfits")
-def create_outfit(payload: OutfitCreate) -> dict[str, Any]:
+def create_outfit(payload: OutfitCreate, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
     outfit_id = f"o_{uuid4().hex[:8]}"
     created_date = datetime.utcnow().date().isoformat()
     with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
         execute(
             connection,
-            "INSERT INTO outfits (id, name, created_date, created_at) VALUES (%s, %s, %s, %s)",
-            (outfit_id, payload.name, created_date, datetime.utcnow()),
+            "INSERT INTO outfits (id, user_id, name, created_date, created_at) VALUES (%s, %s, %s, %s, %s)",
+            (outfit_id, user["id"], payload.name, created_date, datetime.utcnow()),
         )
         for item_id in payload.item_ids:
             execute(
@@ -687,16 +742,17 @@ def create_outfit(payload: OutfitCreate) -> dict[str, Any]:
 
 
 @app.post("/api/chat/messages")
-def create_message(payload: MessageCreate) -> dict[str, Any]:
+def create_message(payload: MessageCreate, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
     with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
         row = fetch_one(
             connection,
             """
-            INSERT INTO chat_messages (text, sender, created_at)
-            VALUES (%s, %s, %s)
+            INSERT INTO chat_messages (user_id, text, sender, created_at)
+            VALUES (%s, %s, %s, %s)
             RETURNING id, text, sender, created_at
             """,
-            (payload.text, payload.sender, datetime.utcnow()),
+            (user["id"], payload.text, payload.sender, datetime.utcnow()),
         )
         return {
             "id": str(row["id"]),
@@ -707,14 +763,19 @@ def create_message(payload: MessageCreate) -> dict[str, Any]:
 
 
 @app.put("/api/settings/language")
-def update_language(payload: LanguageUpdate) -> dict[str, str]:
+def update_language(payload: LanguageUpdate, x_closet_user_email: str | None = Header(default=None)) -> dict[str, str]:
     if payload.language not in {"en", "zh", "ja"}:
         raise HTTPException(status_code=400, detail="Unsupported language")
     with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
         execute(
             connection,
-            "UPDATE settings SET language = %s WHERE id = 1",
-            (payload.language,),
+            """
+            INSERT INTO settings (id, language)
+            VALUES (%s, %s)
+            ON CONFLICT (id) DO UPDATE SET language = EXCLUDED.language
+            """,
+            (user["id"], payload.language),
         )
         return {"language": payload.language}
 
@@ -724,12 +785,13 @@ def login(payload: AuthPayload) -> dict[str, Any]:
     with get_db() as connection:
         user = fetch_one(
             connection,
-            "SELECT username, email FROM users WHERE email = %s AND password = %s",
+            "SELECT id, username, email FROM users WHERE email = %s AND password = %s",
             (payload.email, payload.password),
         )
         if not user:
             raise HTTPException(status_code=401, detail="Invalid credentials")
         return {
+            "id": user["id"],
             "username": user["username"],
             "email": user["email"],
             "token": uuid4().hex,
@@ -743,12 +805,17 @@ def register(payload: AuthPayload) -> dict[str, Any]:
         existing = fetch_one(connection, "SELECT id FROM users WHERE email = %s", (payload.email,))
         if existing:
             raise HTTPException(status_code=400, detail="Email already registered")
-        execute(
+        user = fetch_one(
             connection,
-            "INSERT INTO users (username, email, password) VALUES (%s, %s, %s)",
+            """
+            INSERT INTO users (username, email, password)
+            VALUES (%s, %s, %s)
+            RETURNING id, username, email
+            """,
             (username, payload.email, payload.password),
         )
-        return {"username": username, "email": payload.email}
+        execute(connection, "INSERT INTO settings (id, language) VALUES (%s, %s)", (user["id"], "en"))
+        return {"id": user["id"], "username": user["username"], "email": user["email"]}
 
 
 if __name__ == "__main__":

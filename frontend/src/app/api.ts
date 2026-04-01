@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { getAuthUserEmail } from "./auth";
 import type { BootstrapResponse, ChatMessage, ClosetItem, MarketplaceItem, Outfit, SupportedLanguage } from "./types";
 
 function normalizeBaseUrl(url: string | undefined) {
@@ -14,9 +15,11 @@ function buildUrl(path: string) {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const userEmail = getAuthUserEmail();
   const response = await fetch(buildUrl(path), {
     headers: {
       "Content-Type": "application/json",
+      ...(userEmail ? { "X-Closet-User-Email": userEmail } : {}),
       ...(init?.headers ?? {}),
     },
     ...init,
