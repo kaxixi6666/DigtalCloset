@@ -57,6 +57,10 @@ class LanguageUpdate(BaseModel):
     language: str
 
 
+class ItemSellPayload(BaseModel):
+    price: float
+
+
 class AuthPayload(BaseModel):
     username: str | None = None
     email: str
@@ -615,7 +619,11 @@ def mark_item_worn(item_id: str, x_closet_user_email: str | None = Header(defaul
 
 
 @app.post("/api/items/{item_id}/sell")
-def sell_item(item_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+def sell_item(
+    item_id: str,
+    payload: ItemSellPayload,
+    x_closet_user_email: str | None = Header(default=None),
+) -> dict[str, Any]:
     with get_db() as connection:
         user = require_user(connection, x_closet_user_email)
         item = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user["id"]))
@@ -628,7 +636,17 @@ def sell_item(item_id: str, x_closet_user_email: str | None = Header(default=Non
             (item_id,),
         )
         if existing:
-            return parse_listing(existing)
+            execute(
+                connection,
+                """
+                UPDATE marketplace_listings
+                SET price = %s, currency = %s, seller = %s
+                WHERE id = %s
+                """,
+                (payload.price, item["currency"], user["username"], existing["id"]),
+            )
+            updated = fetch_one(connection, "SELECT * FROM marketplace_listings WHERE id = %s", (existing["id"],))
+            return parse_listing(updated)
 
         listing_id = f"m_{uuid4().hex[:8]}"
         execute(
@@ -647,7 +665,7 @@ def sell_item(item_id: str, x_closet_user_email: str | None = Header(default=Non
                 item["color"],
                 item["brand"],
                 item["image"],
-                item["price"],
+                payload.price,
                 item["currency"],
                 user["username"],
                 "Good",

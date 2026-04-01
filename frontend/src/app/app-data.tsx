@@ -24,7 +24,7 @@ type AppDataContextValue = BootstrapResponse & {
   }) => Promise<ClosetItem>;
   deleteItem: (itemId: string) => Promise<void>;
   markItemWorn: (itemId: string) => Promise<ClosetItem>;
-  sellItem: (itemId: string) => Promise<MarketplaceItem>;
+  sellItem: (itemId: string, price: number) => Promise<MarketplaceItem>;
   toggleMarketplaceFavorite: (listingId: string) => Promise<MarketplaceItem>;
   createOutfit: (itemIds: string[], name?: string) => Promise<Outfit>;
   sendMessage: (text: string) => Promise<ChatMessage>;
@@ -124,8 +124,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         }));
         return updated;
       },
-      async sellItem(itemId) {
-        const listing = await api.sellItem(itemId);
+      async sellItem(itemId, price) {
+        const listing = await api.sellItem(itemId, { price });
         setState((current) => {
           const exists = current.marketplaceItems.some((item) => item.id === listing.id);
           const next = {

@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ArrowLeft, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 
@@ -16,6 +18,9 @@ export function ItemDetailScreen() {
   const { t } = useI18n();
   const { items, deleteItem, markItemWorn, sellItem } = useAppData();
   const { id } = useParams();
+  const [isSellDialogOpen, setIsSellDialogOpen] = useState(false);
+  const [salePrice, setSalePrice] = useState("");
+  const [isSelling, setIsSelling] = useState(false);
   const item = items.find((entry) => entry.id === id);
 
   if (!item) {
@@ -32,6 +37,7 @@ export function ItemDetailScreen() {
   }
 
   const seasons = item.season ? item.season.split("/").map((tag) => tag.trim()) : ["All Season"];
+  const displayedSalePrice = salePrice || String(Math.round(item.price));
 
   return (
     <div className="min-h-full bg-[#f7f4ef] pb-10">
@@ -93,6 +99,7 @@ export function ItemDetailScreen() {
             type="button"
             onClick={async () => {
               await markItemWorn(item.id);
+              toast.success(t("wornCountIncreased"));
             }}
             className="w-full rounded-[18px] bg-[#a9c8b5] px-4 py-4 text-sm font-semibold text-stone-900 shadow-[0_12px_24px_rgba(89,125,104,0.22)]"
           >
@@ -103,9 +110,9 @@ export function ItemDetailScreen() {
           </button>
           <button
             type="button"
-            onClick={async () => {
-              await sellItem(item.id);
-              navigate("/marketplace");
+            onClick={() => {
+              setSalePrice(String(Math.round(item.price)));
+              setIsSellDialogOpen(true);
             }}
             className="w-full rounded-[18px] border border-stone-200 bg-white px-4 py-4 text-sm font-semibold text-stone-900"
           >
@@ -129,6 +136,56 @@ export function ItemDetailScreen() {
           </button>
         </div>
       </div>
+
+      {isSellDialogOpen && (
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/35 px-4 pb-6 pt-12">
+          <div className="w-full max-w-md rounded-[24px] bg-white p-5 shadow-[0_18px_40px_rgba(43,37,28,0.18)]">
+            <div className="text-lg font-semibold text-stone-900">{t("sellPricePromptTitle")}</div>
+            <p className="mt-2 text-sm text-stone-500">{t("sellPricePromptDescription")}</p>
+            <label className="mt-4 grid gap-2">
+              <span className="text-sm font-medium text-stone-700">{t("sellingPrice")}</span>
+              <div className="flex items-center gap-2 rounded-[18px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5">
+                <span className="text-sm font-semibold text-stone-700">{currencySymbols[item.currency] ?? item.currency}</span>
+                <input
+                  value={displayedSalePrice}
+                  onChange={(event) => setSalePrice(event.target.value)}
+                  inputMode="decimal"
+                  className="w-full bg-transparent text-sm text-stone-900 outline-none"
+                />
+              </div>
+            </label>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setIsSellDialogOpen(false)}
+                className="rounded-[18px] border border-stone-200 bg-white px-4 py-3.5 text-sm font-semibold text-stone-900"
+              >
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                disabled={isSelling || !Number(displayedSalePrice)}
+                onClick={async () => {
+                  try {
+                    setIsSelling(true);
+                    await sellItem(item.id, Number(displayedSalePrice));
+                    toast.success(t("listingCreated"));
+                    setIsSellDialogOpen(false);
+                    navigate("/marketplace");
+                  } catch {
+                    toast.error(t("listingCreateError"));
+                  } finally {
+                    setIsSelling(false);
+                  }
+                }}
+                className="rounded-[18px] bg-[#a9c8b5] px-4 py-3.5 text-sm font-semibold text-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isSelling ? t("saving") : t("save")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
