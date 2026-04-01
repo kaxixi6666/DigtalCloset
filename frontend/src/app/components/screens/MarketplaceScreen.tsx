@@ -12,89 +12,70 @@ const currencySymbols: Record<string, string> = {
   THB: "฿",
 };
 
-const priceFilters = ["Any Price", "Under ¥3000", "Under ¥5000"];
-const distanceFilters = ["Any Distance", "0.8 km", "1.2 km", "2.0 km"];
-const seasonFilters = ["Any Season", "Summer", "Winter", "All Season"];
+type SeasonFilter = "All" | "Spring" | "Summer" | "Autumn" | "Winter" | "Sets";
+type PriceSort = "Default" | "LowToHigh" | "HighToLow";
+type DistanceSort = "Default" | "Nearest" | "Farthest";
 
-const itemDistances: Record<string, string> = {
-  m1: "0.8 km",
-  m2: "2.0 km",
-  m3: "1.2 km",
-  m4: "0.8 km",
-  m5: "2.0 km",
-  m6: "1.2 km",
+const seasonMatches = (itemSeason: string, filter: SeasonFilter) => {
+  if (filter === "All") return true;
+  if (filter === "Sets") return itemSeason === "Sets";
+  return itemSeason.includes(filter);
 };
 
-const nearbyIds = new Set(["m1", "m4", "m6"]);
+const parseDistance = (distance: string) => {
+  const numeric = Number.parseFloat(distance);
+  return Number.isNaN(numeric) ? Number.POSITIVE_INFINITY : numeric;
+};
 
 export function MarketplaceScreen() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const { marketplaceItems, toggleMarketplaceFavorite } = useAppData();
-  const [selectedPrice, setSelectedPrice] = useState("Any Price");
-  const [selectedDistance, setSelectedDistance] = useState("Any Distance");
-  const [selectedSeason, setSelectedSeason] = useState("Any Season");
   const [selectedTab, setSelectedTab] = useState<"All" | "Nearby">("All");
+  const [selectedSeason, setSelectedSeason] = useState<SeasonFilter>("All");
+  const [priceSort, setPriceSort] = useState<PriceSort>("Default");
+  const [distanceSort, setDistanceSort] = useState<DistanceSort>("Default");
 
-  const localizedPriceLabels: Record<string, string> = {
-    "Any Price": t("anyPrice"),
-    "Under ¥3000": t("under3000"),
-    "Under ¥5000": t("under5000"),
-  };
-  const localizedDistanceLabels: Record<string, string> = {
-    "Any Distance": t("anyDistance"),
-    "0.8 km": "0.8 km",
-    "1.2 km": "1.2 km",
-    "2.0 km": "2.0 km",
-  };
-  const localizedSeasonLabels: Record<string, string> = {
-    "Any Season": t("anySeason"),
-    Summer: t("summer"),
-    Winter: t("winter"),
-    "All Season": t("allSeason"),
-  };
+  const seasonFilters: Array<{ value: SeasonFilter; label: string }> = [
+    { value: "All", label: t("filterAll") },
+    { value: "Spring", label: t("filterSpring") },
+    { value: "Summer", label: t("filterSummer") },
+    { value: "Autumn", label: t("filterAutumn") },
+    { value: "Winter", label: t("filterWinter") },
+    { value: "Sets", label: t("filterSets") },
+  ];
+
+  const priceSortLabel =
+    priceSort === "Default" ? t("sortDefault") : priceSort === "LowToHigh" ? t("sortLowToHigh") : t("sortHighToLow");
+  const distanceSortLabel =
+    distanceSort === "Default" ? t("sortDefault") : distanceSort === "Nearest" ? t("sortNearest") : t("sortFarthest");
 
   const filteredItems = useMemo(() => {
-    return marketplaceItems.filter((item) => {
-      const matchesTab = selectedTab === "All" || item.isNearby || nearbyIds.has(item.id);
-      const matchesDistance = selectedDistance === "Any Distance" || selectedDistance === item.distance;
-      const matchesSeason = selectedSeason === "Any Season" || selectedSeason === (item.season || "All Season");
-      const yenPrice = item.price * 110;
-      const matchesPrice =
-        selectedPrice === "Any Price" ||
-        (selectedPrice === "Under ¥3000" && yenPrice < 3000) ||
-        (selectedPrice === "Under ¥5000" && yenPrice < 5000);
-
-      return matchesTab && matchesDistance && matchesSeason && matchesPrice;
+    const scoped = marketplaceItems.filter((item) => {
+      const matchesTab = selectedTab === "All" || item.isNearby;
+      const matchesSeason = seasonMatches(item.season || "All", selectedSeason);
+      return matchesTab && matchesSeason;
     });
-  }, [marketplaceItems, selectedDistance, selectedPrice, selectedSeason, selectedTab]);
+
+    const sorted = [...scoped];
+
+    if (priceSort !== "Default") {
+      sorted.sort((a, b) => (priceSort === "LowToHigh" ? a.price - b.price : b.price - a.price));
+    }
+
+    if (distanceSort !== "Default") {
+      sorted.sort((a, b) => {
+        const delta = parseDistance(a.distance) - parseDistance(b.distance);
+        return distanceSort === "Nearest" ? delta : -delta;
+      });
+    }
+
+    return sorted;
+  }, [distanceSort, marketplaceItems, priceSort, selectedSeason, selectedTab]);
 
   return (
     <div className="min-h-full bg-[#f7f4ef] px-4 pb-10 pt-6">
       <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-stone-900">{t("marketplaceTitle")}</h1>
-
-      <div className="mt-4 flex gap-2 overflow-x-auto scrollbar-hide">
-        {[selectedPrice, selectedDistance, selectedSeason].map((filter, index) => (
-          <button
-            key={`${filter}-${index}`}
-            type="button"
-            onClick={() => {
-              if (index === 0) {
-                setSelectedPrice(priceFilters[(priceFilters.indexOf(selectedPrice) + 1) % priceFilters.length]);
-              }
-              if (index === 1) {
-                setSelectedDistance(distanceFilters[(distanceFilters.indexOf(selectedDistance) + 1) % distanceFilters.length]);
-              }
-              if (index === 2) {
-                setSelectedSeason(seasonFilters[(seasonFilters.indexOf(selectedSeason) + 1) % seasonFilters.length]);
-              }
-            }}
-            className="whitespace-nowrap rounded-full bg-white px-4 py-2 text-sm font-medium text-stone-700 shadow-[0_8px_18px_rgba(43,37,28,0.05)]"
-          >
-            {index === 0 ? localizedPriceLabels[filter] : index === 1 ? localizedDistanceLabels[filter] : localizedSeasonLabels[filter]}
-          </button>
-        ))}
-      </div>
 
       <div className="mt-4 flex gap-2">
         {(["All", "Nearby"] as const).map((tab) => (
@@ -111,9 +92,44 @@ export function MarketplaceScreen() {
         ))}
       </div>
 
+      <div className="mt-4 flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
+        {seasonFilters.map((filter) => (
+          <button
+            key={filter.value}
+            type="button"
+            onClick={() => setSelectedSeason(filter.value)}
+            className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition ${
+              selectedSeason === filter.value
+                ? "bg-[#a9c8b5] text-stone-900"
+                : "bg-white text-stone-600 shadow-[0_6px_16px_rgba(43,37,28,0.05)]"
+            }`}
+          >
+            {filter.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => setPriceSort((current) => (current === "Default" ? "LowToHigh" : current === "LowToHigh" ? "HighToLow" : "Default"))}
+          className="rounded-full bg-white px-4 py-2 text-sm font-medium text-stone-700 shadow-[0_8px_18px_rgba(43,37,28,0.05)]"
+        >
+          {t("sortPrice")}: {priceSortLabel}
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            setDistanceSort((current) => (current === "Default" ? "Nearest" : current === "Nearest" ? "Farthest" : "Default"))
+          }
+          className="rounded-full bg-white px-4 py-2 text-sm font-medium text-stone-700 shadow-[0_8px_18px_rgba(43,37,28,0.05)]"
+        >
+          {t("sortDistance")}: {distanceSortLabel}
+        </button>
+      </div>
+
       <div className="mt-5 space-y-3">
         {filteredItems.map((item) => {
-          const distance = item.distance;
           const favorite = item.isFavorite;
 
           return (
@@ -153,9 +169,21 @@ export function MarketplaceScreen() {
                     {item.condition === "Excellent" ? t("excellent") : item.condition === "Good" ? t("good") : item.condition}
                   </span>
                 </div>
-                <div className="flex gap-2 text-xs font-medium text-stone-500">
-                  <span className="rounded-full bg-[#f6f2eb] px-3 py-1">{distance}</span>
-                  <span className="rounded-full bg-[#f6f2eb] px-3 py-1">{localizedSeasonLabels[item.season || "All Season"]}</span>
+                <div className="flex flex-wrap gap-2 text-xs font-medium text-stone-500">
+                  <span className="rounded-full bg-[#f6f2eb] px-3 py-1">{item.distance}</span>
+                  <span className="rounded-full bg-[#f6f2eb] px-3 py-1">
+                    {item.season === "Spring"
+                      ? t("spring")
+                      : item.season === "Summer"
+                        ? t("summer")
+                        : item.season === "Autumn"
+                          ? t("autumn")
+                          : item.season === "Winter"
+                            ? t("winter")
+                            : item.season === "Sets"
+                              ? t("filterSets")
+                              : t("allSeason")}
+                  </span>
                 </div>
               </div>
             </div>
