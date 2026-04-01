@@ -21,7 +21,7 @@ export function BottomNav() {
             to={item.to}
             end={item.to === "/closet"}
             className={({ isActive }) =>
-              `flex flex-col items-center justify-center py-2 px-3 rounded-xl transition-all ${
+              `flex min-w-0 flex-1 flex-col items-center justify-center rounded-xl px-1 py-2 transition-all ${
                 isActive
                   ? "text-[#7FB685]"
                   : "text-gray-500 hover:text-gray-700"
@@ -34,7 +34,9 @@ export function BottomNav() {
                   className="w-6 h-6 mb-1"
                   strokeWidth={isActive ? 2.5 : 2}
                 />
-                <span className="text-xs font-medium">{item.label}</span>
+                <span className="line-clamp-2 min-h-[2rem] text-center text-[10px] font-medium leading-tight sm:text-xs">
+                  {item.label}
+                </span>
               </>
             )}
           </NavLink>
