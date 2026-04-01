@@ -67,7 +67,7 @@ export const api = {
     request<ClosetItem>(`/api/items/${itemId}/wear`, {
       method: "POST",
     }),
-  sellItem: (itemId: string, payload: { price: number }) =>
+  sellItem: (itemId: string, payload: { price: number; currency: string }) =>
     request<MarketplaceItem>(`/api/items/${itemId}/sell`, {
       method: "POST",
       body: JSON.stringify(payload),

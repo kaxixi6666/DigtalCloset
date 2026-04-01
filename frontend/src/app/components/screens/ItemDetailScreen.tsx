@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
@@ -12,6 +12,7 @@ const currencySymbols: Record<string, string> = {
   EUR: "€",
   THB: "฿",
 };
+const saleCurrencies = ["JPY", "RMB", "USD", "EUR", "THB"] as const;
 
 export function ItemDetailScreen() {
   const navigate = useNavigate();
@@ -20,6 +21,7 @@ export function ItemDetailScreen() {
   const { id } = useParams();
   const [isSellDialogOpen, setIsSellDialogOpen] = useState(false);
   const [salePrice, setSalePrice] = useState("");
+  const [saleCurrency, setSaleCurrency] = useState<string>("USD");
   const [isSelling, setIsSelling] = useState(false);
   const item = items.find((entry) => entry.id === id);
 
@@ -112,6 +114,7 @@ export function ItemDetailScreen() {
             type="button"
             onClick={() => {
               setSalePrice(String(Math.round(item.price)));
+              setSaleCurrency(item.currency);
               setIsSellDialogOpen(true);
             }}
             className="w-full rounded-[18px] border border-stone-200 bg-white px-4 py-4 text-sm font-semibold text-stone-900"
@@ -144,14 +147,30 @@ export function ItemDetailScreen() {
             <p className="mt-2 text-sm text-stone-500">{t("sellPricePromptDescription")}</p>
             <label className="mt-4 grid gap-2">
               <span className="text-sm font-medium text-stone-700">{t("sellingPrice")}</span>
-              <div className="flex items-center gap-2 rounded-[18px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5">
-                <span className="text-sm font-semibold text-stone-700">{currencySymbols[item.currency] ?? item.currency}</span>
-                <input
-                  value={displayedSalePrice}
-                  onChange={(event) => setSalePrice(event.target.value)}
-                  inputMode="decimal"
-                  className="w-full bg-transparent text-sm text-stone-900 outline-none"
-                />
+              <div className="grid grid-cols-[112px_1fr] gap-2">
+                <div className="relative">
+                  <select
+                    value={saleCurrency}
+                    onChange={(event) => setSaleCurrency(event.target.value)}
+                    className="w-full appearance-none rounded-[18px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5 text-sm font-semibold text-stone-900 outline-none"
+                  >
+                    {saleCurrencies.map((entry) => (
+                      <option key={entry} value={entry}>
+                        {entry}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                </div>
+                <div className="flex items-center gap-2 rounded-[18px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5">
+                  <span className="text-sm font-semibold text-stone-700">{currencySymbols[saleCurrency] ?? saleCurrency}</span>
+                  <input
+                    value={displayedSalePrice}
+                    onChange={(event) => setSalePrice(event.target.value)}
+                    inputMode="decimal"
+                    className="w-full bg-transparent text-sm text-stone-900 outline-none"
+                  />
+                </div>
               </div>
             </label>
             <div className="mt-5 grid grid-cols-2 gap-3">
@@ -168,7 +187,7 @@ export function ItemDetailScreen() {
                 onClick={async () => {
                   try {
                     setIsSelling(true);
-                    await sellItem(item.id, Number(displayedSalePrice));
+                    await sellItem(item.id, Number(displayedSalePrice), saleCurrency);
                     toast.success(t("listingCreated"));
                     setIsSellDialogOpen(false);
                     navigate("/marketplace");

@@ -59,6 +59,7 @@ class LanguageUpdate(BaseModel):
 
 class ItemSellPayload(BaseModel):
     price: float
+    currency: str
 
 
 class AuthPayload(BaseModel):
@@ -643,7 +644,7 @@ def sell_item(
                 SET price = %s, currency = %s, seller = %s
                 WHERE id = %s
                 """,
-                (payload.price, item["currency"], user["username"], existing["id"]),
+                (payload.price, payload.currency, user["username"], existing["id"]),
             )
             updated = fetch_one(connection, "SELECT * FROM marketplace_listings WHERE id = %s", (existing["id"],))
             return parse_listing(updated)
@@ -666,7 +667,7 @@ def sell_item(
                 item["brand"],
                 item["image"],
                 payload.price,
-                item["currency"],
+                payload.currency,
                 user["username"],
                 "Good",
                 "0.8 km",
