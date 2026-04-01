@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CalendarDays, Camera, ChevronDown, Image as ImageIcon, ImagePlus } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -11,7 +11,7 @@ const currencies = ["JPY", "RMB", "USD", "EUR", "THB"];
 
 export function AddItemScreen() {
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const { createItem } = useAppData();
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
@@ -37,8 +37,14 @@ export function AddItemScreen() {
   const [selectedColor, setSelectedColor] = useState("Beige");
   const [purchaseDate, setPurchaseDate] = useState("2026-03-29");
   const [price, setPrice] = useState("");
-  const [currency, setCurrency] = useState("JPY");
+  const [currency, setCurrency] = useState(() =>
+    language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD",
+  );
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    setCurrency(language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD");
+  }, [language]);
 
   const toggleSeason = (season: string) => {
     setSelectedSeasons((current) =>

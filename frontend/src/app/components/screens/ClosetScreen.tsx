@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Plus, ChevronDown } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useAppData } from "../../app-data";
@@ -41,10 +41,16 @@ const getItemTags = (item: ClosetItem) => {
 
 export function ClosetScreen() {
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const { items, deleteItem, isLoading } = useAppData();
   const [selectedFilter, setSelectedFilter] = useState("All");
-  const [selectedCurrency, setSelectedCurrency] = useState<(typeof currencyOptions)[number]>("JPY");
+  const [selectedCurrency, setSelectedCurrency] = useState<(typeof currencyOptions)[number]>(() =>
+    language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD",
+  );
+
+  useEffect(() => {
+    setSelectedCurrency(language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD");
+  }, [language]);
 
   const filters = [
     { value: "All", label: t("filterAll") },
