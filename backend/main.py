@@ -62,6 +62,10 @@ class ItemSellPayload(BaseModel):
     currency: str
 
 
+class ItemScorePayload(BaseModel):
+    score: int
+
+
 class AuthPayload(BaseModel):
     username: str | None = None
     email: str
@@ -122,6 +126,7 @@ def parse_item(row: dict[str, Any]) -> dict[str, Any]:
         "season": row["season"],
         "purchaseDate": row["purchase_date"],
         "wearCount": row["wear_count"],
+        "score": row.get("score"),
     }
 
 
@@ -282,6 +287,7 @@ def init_db() -> None:
                 season TEXT NOT NULL,
                 purchase_date TEXT NOT NULL,
                 wear_count INTEGER NOT NULL DEFAULT 0,
+                score INTEGER,
                 created_at TIMESTAMP NOT NULL
             )
             """,
@@ -370,6 +376,7 @@ def init_db() -> None:
         execute(connection, "ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
         execute(connection, "ALTER TABLE outfits ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
         execute(connection, "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
+        execute(connection, "ALTER TABLE closet_items ADD COLUMN IF NOT EXISTS score INTEGER")
 
         if scalar(connection, "SELECT COUNT(*) FROM settings") == 0:
             execute(
@@ -572,8 +579,8 @@ def create_item(payload: ItemCreate, x_closet_user_email: str | None = Header(de
             connection,
             """
             INSERT INTO closet_items (
-                id, user_id, name, category, color, brand, image, price, currency, is_favorite, season, purchase_date, wear_count, created_at
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE, %s, %s, 0, %s)
+                id, user_id, name, category, color, brand, image, price, currency, is_favorite, season, purchase_date, wear_count, score, created_at
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE, %s, %s, 0, NULL, %s)
             """,
             (
                 item_id,
@@ -612,6 +619,27 @@ def mark_item_worn(item_id: str, x_closet_user_email: str | None = Header(defaul
             connection,
             "UPDATE closet_items SET wear_count = wear_count + 1 WHERE id = %s AND user_id = %s",
             (item_id, user["id"]),
+        )
+        row = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user["id"]))
+        if not row:
+            raise HTTPException(status_code=404, detail="Item not found")
+        return parse_item(row)
+
+
+@app.post("/api/items/{item_id}/score")
+def score_item(
+    item_id: str,
+    payload: ItemScorePayload,
+    x_closet_user_email: str | None = Header(default=None),
+) -> dict[str, Any]:
+    if payload.score not in {100, 80, 60, 30, 0}:
+        raise HTTPException(status_code=400, detail="Unsupported score")
+    with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
+        execute(
+            connection,
+            "UPDATE closet_items SET score = %s WHERE id = %s AND user_id = %s",
+            (payload.score, item_id, user["id"]),
         )
         row = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user["id"]))
         if not row:

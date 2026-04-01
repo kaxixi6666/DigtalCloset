@@ -24,6 +24,7 @@ type AppDataContextValue = BootstrapResponse & {
   }) => Promise<ClosetItem>;
   deleteItem: (itemId: string) => Promise<void>;
   markItemWorn: (itemId: string) => Promise<ClosetItem>;
+  rateItem: (itemId: string, score: number) => Promise<ClosetItem>;
   sellItem: (itemId: string, price: number, currency: string) => Promise<MarketplaceItem>;
   toggleMarketplaceFavorite: (listingId: string) => Promise<MarketplaceItem>;
   createOutfit: (itemIds: string[], name?: string) => Promise<Outfit>;
@@ -118,6 +119,14 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       },
       async markItemWorn(itemId) {
         const updated = await api.markItemWorn(itemId);
+        setState((current) => ({
+          ...current,
+          items: current.items.map((item) => (item.id === itemId ? updated : item)),
+        }));
+        return updated;
+      },
+      async rateItem(itemId, score) {
+        const updated = await api.rateItem(itemId, { score });
         setState((current) => ({
           ...current,
           items: current.items.map((item) => (item.id === itemId ? updated : item)),

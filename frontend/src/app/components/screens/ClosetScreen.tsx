@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Plus, ChevronDown } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useAppData } from "../../app-data";
-import type { ClosetItem } from "../../types";
+import type { ClosetItem, Outfit } from "../../types";
 import { useI18n } from "../../i18n";
 
 const currencyOptions = ["JPY", "RMB", "USD", "EUR", "THB"] as const;
@@ -39,10 +39,14 @@ const getItemTags = (item: ClosetItem) => {
   return seasons;
 };
 
+const getOutfitPreviewItems = (outfit: Outfit, items: ClosetItem[]) => {
+  return outfit.itemIds.map((id) => items.find((item) => item.id === id)).filter(Boolean) as ClosetItem[];
+};
+
 export function ClosetScreen() {
   const navigate = useNavigate();
   const { language, t } = useI18n();
-  const { items, deleteItem, isLoading } = useAppData();
+  const { items, outfits, deleteItem, isLoading } = useAppData();
   const [selectedFilter, setSelectedFilter] = useState("All");
   const [selectedCurrency, setSelectedCurrency] = useState<(typeof currencyOptions)[number]>(() =>
     language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD",
@@ -58,6 +62,7 @@ export function ClosetScreen() {
     { value: "Winter", label: t("filterWinter") },
     { value: "Tops", label: t("filterTops") },
     { value: "Pants", label: t("filterPants") },
+    { value: "Sets", label: t("filterSets") },
   ];
 
   const filteredItems = useMemo(() => {
@@ -72,6 +77,17 @@ export function ClosetScreen() {
   }, [items, selectedFilter]);
 
   const totalValue = items.reduce((sum, item) => sum + convertCurrency(item.price, item.currency, selectedCurrency), 0);
+  const outfitCards = useMemo(
+    () =>
+      outfits
+        .map((outfit) => ({
+          ...outfit,
+          previewItems: getOutfitPreviewItems(outfit, items),
+        }))
+        .filter((outfit) => outfit.previewItems.length > 0),
+    [items, outfits],
+  );
+  const showingSets = selectedFilter === "Sets";
 
   return (
     <div className="min-h-full bg-[#f7f4ef] px-4 pb-28 pt-6">
@@ -117,37 +133,62 @@ export function ClosetScreen() {
       </div>
 
       <div className="mt-5 grid grid-cols-2 gap-3">
-        {filteredItems.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => navigate(`/item/${item.id}`)}
-            onContextMenu={async (event) => {
-              event.preventDefault();
-              await deleteItem(item.id);
-            }}
-            className="overflow-hidden rounded-[22px] bg-white text-left shadow-[0_12px_30px_rgba(43,37,28,0.06)] transition active:scale-[0.98]"
-          >
-            <div className="aspect-[0.88] w-full bg-[#ebe3d8]">
-              <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
-            </div>
-            <div className="space-y-3 p-3">
-              <div className="inline-flex rounded-full bg-[#dce7f2] px-3 py-1 text-xs font-semibold text-stone-800">
-                {item.category === "Bottoms" ? "Pants" : item.category}
+        {showingSets
+          ? outfitCards.map((outfit) => (
+              <div
+                key={outfit.id}
+                className="overflow-hidden rounded-[22px] bg-white text-left shadow-[0_12px_30px_rgba(43,37,28,0.06)]"
+              >
+                <div className="grid aspect-[0.88] grid-cols-2 grid-rows-2 gap-1 bg-[#ebe3d8] p-1">
+                  {outfit.previewItems.slice(0, 4).map((item) => (
+                    <img key={item.id} src={item.image} alt={item.name} className="h-full w-full rounded-[14px] object-cover" />
+                  ))}
+                  {Array.from({ length: Math.max(0, 4 - outfit.previewItems.slice(0, 4).length) }).map((_, index) => (
+                    <div key={index} className="rounded-[14px] bg-[#f2ece4]" />
+                  ))}
+                </div>
+                <div className="space-y-3 p-3">
+                  <div className="inline-flex rounded-full bg-[#dce7f2] px-3 py-1 text-xs font-semibold text-stone-800">
+                    {t("filterSets")}
+                  </div>
+                  <div>
+                    <div className="text-sm font-semibold text-stone-900">{outfit.name}</div>
+                    <div className="mt-1 text-xs text-stone-500">{outfit.createdDate}</div>
+                  </div>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {getItemTags(item).map((tag) => (
-                  <span key={tag} className="rounded-full bg-[#f6f2eb] px-2.5 py-1 text-[11px] font-medium text-stone-500">
-                    {tag === "All Season" ? t("allSeason") : tag === "Summer" ? t("summer") : tag === "Winter" ? t("winter") : tag === "Spring" ? t("spring") : tag === "Autumn" || tag === "Fall" ? t("autumn") : tag}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </button>
-        ))}
+            ))
+          : filteredItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate(`/item/${item.id}`)}
+                onContextMenu={async (event) => {
+                  event.preventDefault();
+                  await deleteItem(item.id);
+                }}
+                className="overflow-hidden rounded-[22px] bg-white text-left shadow-[0_12px_30px_rgba(43,37,28,0.06)] transition active:scale-[0.98]"
+              >
+                <div className="aspect-[0.88] w-full bg-[#ebe3d8]">
+                  <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+                </div>
+                <div className="space-y-3 p-3">
+                  <div className="inline-flex rounded-full bg-[#dce7f2] px-3 py-1 text-xs font-semibold text-stone-800">
+                    {item.category === "Bottoms" ? "Pants" : item.category}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {getItemTags(item).map((tag) => (
+                      <span key={tag} className="rounded-full bg-[#f6f2eb] px-2.5 py-1 text-[11px] font-medium text-stone-500">
+                        {tag === "All Season" ? t("allSeason") : tag === "Summer" ? t("summer") : tag === "Winter" ? t("winter") : tag === "Spring" ? t("spring") : tag === "Autumn" || tag === "Fall" ? t("autumn") : tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </button>
+            ))}
       </div>
 
-      {filteredItems.length === 0 && (
+      {((showingSets && outfitCards.length === 0) || (!showingSets && filteredItems.length === 0)) && (
         <div className="mt-10 rounded-[24px] bg-white px-6 py-12 text-center text-stone-500 shadow-[0_12px_30px_rgba(43,37,28,0.06)]">
           {isLoading ? t("loading") : t("closetEmpty")}
         </div>

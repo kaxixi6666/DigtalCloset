@@ -13,16 +13,20 @@ const currencySymbols: Record<string, string> = {
   THB: "฿",
 };
 const saleCurrencies = ["JPY", "RMB", "USD", "EUR", "THB"] as const;
+const scoreOptions = [100, 80, 60, 30, 0] as const;
 
 export function ItemDetailScreen() {
   const navigate = useNavigate();
   const { t } = useI18n();
-  const { items, deleteItem, markItemWorn, sellItem } = useAppData();
+  const { items, deleteItem, markItemWorn, rateItem, sellItem } = useAppData();
   const { id } = useParams();
   const [isSellDialogOpen, setIsSellDialogOpen] = useState(false);
+  const [isScoreDialogOpen, setIsScoreDialogOpen] = useState(false);
   const [salePrice, setSalePrice] = useState("");
   const [saleCurrency, setSaleCurrency] = useState<string>("USD");
   const [isSelling, setIsSelling] = useState(false);
+  const [selectedScore, setSelectedScore] = useState<number | null>(null);
+  const [isScoring, setIsScoring] = useState(false);
   const item = items.find((entry) => entry.id === id);
 
   if (!item) {
@@ -93,6 +97,10 @@ export function ItemDetailScreen() {
               <span className="text-stone-500">{t("wearCount")}</span>
               <span className="font-semibold text-stone-900">{item.wearCount}</span>
             </div>
+            <div className="flex items-center justify-between">
+              <span className="text-stone-500">{t("itemScore")}</span>
+              <span className="font-semibold text-stone-900">{item.score ?? "-"}</span>
+            </div>
           </div>
         </div>
 
@@ -107,8 +115,15 @@ export function ItemDetailScreen() {
           >
             {t("markAsWorn")}
           </button>
-          <button type="button" className="w-full rounded-[18px] border border-stone-200 bg-white px-4 py-4 text-sm font-semibold text-stone-900">
-            {t("addToOutfit")}
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedScore(item.score);
+              setIsScoreDialogOpen(true);
+            }}
+            className="w-full rounded-[18px] border border-stone-200 bg-white px-4 py-4 text-sm font-semibold text-stone-900"
+          >
+            {t("rateThisItem")}
           </button>
           <button
             type="button"
@@ -200,6 +215,58 @@ export function ItemDetailScreen() {
                 className="rounded-[18px] bg-[#a9c8b5] px-4 py-3.5 text-sm font-semibold text-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isSelling ? t("saving") : t("save")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isScoreDialogOpen && (
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/35 px-4 pb-6 pt-12">
+          <div className="w-full max-w-md rounded-[24px] bg-white p-5 shadow-[0_18px_40px_rgba(43,37,28,0.18)]">
+            <div className="text-lg font-semibold text-stone-900">{t("scoreThisItem")}</div>
+            <p className="mt-2 text-sm text-stone-500">{t("chooseScore")}</p>
+            <div className="mt-4 grid grid-cols-5 gap-2">
+              {scoreOptions.map((score) => (
+                <button
+                  key={score}
+                  type="button"
+                  onClick={() => setSelectedScore(score)}
+                  className={`rounded-[18px] px-3 py-3 text-sm font-semibold transition ${
+                    selectedScore === score
+                      ? "bg-[#a9c8b5] text-stone-900"
+                      : "border border-stone-200 bg-white text-stone-700"
+                  }`}
+                >
+                  {score}
+                </button>
+              ))}
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setIsScoreDialogOpen(false)}
+                className="rounded-[18px] border border-stone-200 bg-white px-4 py-3.5 text-sm font-semibold text-stone-900"
+              >
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                disabled={isScoring || selectedScore === null}
+                onClick={async () => {
+                  if (selectedScore === null) return;
+                  try {
+                    setIsScoring(true);
+                    await rateItem(item.id, selectedScore);
+                    setIsScoreDialogOpen(false);
+                    toast.success(t("thanksForCompanionship"));
+                  } finally {
+                    setIsScoring(false);
+                  }
+                }}
+                className="rounded-[18px] bg-[#a9c8b5] px-4 py-3.5 text-sm font-semibold text-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isScoring ? t("saving") : t("confirm")}
               </button>
             </div>
           </div>

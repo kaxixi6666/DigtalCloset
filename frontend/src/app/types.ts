@@ -13,6 +13,7 @@ export interface ClosetItem {
   season: string;
   purchaseDate: string;
   wearCount: number;
+  score: number | null;
 }
 
 export interface MarketplaceItem {
