@@ -1,7 +1,20 @@
+import { Capacitor } from "@capacitor/core";
 import type { BootstrapResponse, ChatMessage, ClosetItem, MarketplaceItem, Outfit, SupportedLanguage } from "./types";
 
+function normalizeBaseUrl(url: string | undefined) {
+  return url?.trim().replace(/\/+$/, "") ?? "";
+}
+
+const browserApiBaseUrl = normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL);
+const nativeApiBaseUrl = normalizeBaseUrl(import.meta.env.VITE_NATIVE_API_BASE_URL) || browserApiBaseUrl;
+const activeApiBaseUrl = Capacitor.isNativePlatform() ? nativeApiBaseUrl : browserApiBaseUrl;
+
+function buildUrl(path: string) {
+  return activeApiBaseUrl ? `${activeApiBaseUrl}${path}` : path;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
+  const response = await fetch(buildUrl(path), {
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),

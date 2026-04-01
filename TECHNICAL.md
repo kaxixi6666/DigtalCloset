@@ -153,6 +153,14 @@ Workflow:
 2. `npm run android:open` opens the generated Android project in Android Studio
 3. In Android Studio, use `Build > Build Bundle(s) / APK(s) > Build APK(s)` or create an AAB for Play Store distribution
 
+API configuration for native builds:
+
+- Web builds can continue using relative `/api/*` requests
+- Native Capacitor builds need an absolute backend base URL because `/api/*` does not automatically resolve to the remote server inside the Android WebView
+- Set `VITE_NATIVE_API_BASE_URL` before running `npm run android:sync`
+- Example: `VITE_NATIVE_API_BASE_URL=http://puritsdlab`
+- Example file: `frontend/.env.production.example`
+
 ### Backend
 
 ```bash
