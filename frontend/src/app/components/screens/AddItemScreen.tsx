@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, CalendarDays, Camera, ChevronDown, Image as ImageIcon, ImagePlus } from "lucide-react";
 import { useNavigate } from "react-router";
+import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 
@@ -37,6 +38,7 @@ export function AddItemScreen() {
   const [purchaseDate, setPurchaseDate] = useState("2026-03-29");
   const [price, setPrice] = useState("");
   const [currency, setCurrency] = useState("JPY");
+  const [isSaving, setIsSaving] = useState(false);
 
   const toggleSeason = (season: string) => {
     setSelectedSeasons((current) =>
@@ -220,22 +222,31 @@ export function AddItemScreen() {
       <div className="mt-5 grid gap-3">
         <button
           type="button"
+          disabled={isSaving}
           onClick={async () => {
-            const item = await createItem({
-              name: "New Closet Item",
-              category,
-              color: selectedColor,
-              season: selectedSeasons.join("/") || "All Season",
-              purchase_date: purchaseDate,
-              price: Number(price || 0),
-              currency,
-              image: previewImage,
-            });
-            navigate(`/item/${item.id}`);
+            try {
+              setIsSaving(true);
+              await createItem({
+                name: "New Closet Item",
+                category,
+                color: selectedColor,
+                season: selectedSeasons.join("/") || "All Season",
+                purchase_date: purchaseDate,
+                price: Number(price || 0),
+                currency,
+                image: previewImage,
+              });
+              toast.success(t("itemSaveSuccess"));
+              navigate("/closet", { replace: true });
+            } catch {
+              toast.error(t("itemSaveError"));
+            } finally {
+              setIsSaving(false);
+            }
           }}
-          className="rounded-[18px] bg-[#a9c8b5] px-4 py-4 text-sm font-semibold text-stone-900"
+          className="rounded-[18px] bg-[#a9c8b5] px-4 py-4 text-sm font-semibold text-stone-900 disabled:cursor-not-allowed disabled:opacity-70"
         >
-          {t("save")}
+          {isSaving ? t("saving") : t("save")}
         </button>
         <button type="button" onClick={() => navigate(-1)} className="rounded-[18px] border border-stone-200 bg-white px-4 py-4 text-sm font-semibold text-stone-900">
           {t("cancel")}
