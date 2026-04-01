@@ -2,15 +2,8 @@ import { useMemo, useState } from "react";
 import { Heart } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useAppData } from "../../app-data";
+import { formatPriceByLanguage } from "../../currency";
 import { useI18n } from "../../i18n";
-
-const currencySymbols: Record<string, string> = {
-  JPY: "¥",
-  RMB: "CN¥",
-  USD: "$",
-  EUR: "€",
-  THB: "฿",
-};
 
 type SeasonFilter = "All" | "Spring" | "Summer" | "Autumn" | "Winter" | "Sets";
 type PriceSort = "Default" | "LowToHigh" | "HighToLow";
@@ -29,7 +22,7 @@ const parseDistance = (distance: string) => {
 
 export function MarketplaceScreen() {
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const { marketplaceItems, toggleMarketplaceFavorite } = useAppData();
   const [selectedTab, setSelectedTab] = useState<"All" | "Nearby">("All");
   const [selectedSeason, setSelectedSeason] = useState<SeasonFilter>("All");
@@ -161,10 +154,7 @@ export function MarketplaceScreen() {
               </div>
               <div className="grid gap-3 p-4">
                 <div className="flex items-center justify-between">
-                  <div className="text-lg font-semibold text-stone-900">
-                    {currencySymbols[item.currency] ?? `${item.currency} `}
-                    {Math.round(item.price).toLocaleString()}
-                  </div>
+                  <div className="text-lg font-semibold text-stone-900">{formatPriceByLanguage(item.price, item.currency, language)}</div>
                   <span className="rounded-full bg-[#f6f2eb] px-3 py-1 text-xs font-medium text-stone-600">
                     {item.condition === "Excellent" ? t("excellent") : item.condition === "Good" ? t("good") : item.condition}
                   </span>

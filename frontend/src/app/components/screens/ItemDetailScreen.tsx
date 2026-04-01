@@ -3,21 +3,14 @@ import { useNavigate, useParams } from "react-router";
 import { ArrowLeft, ChevronDown, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAppData } from "../../app-data";
+import { formatPriceByLanguage } from "../../currency";
 import { useI18n } from "../../i18n";
-
-const currencySymbols: Record<string, string> = {
-  JPY: "¥",
-  RMB: "CN¥",
-  USD: "$",
-  EUR: "€",
-  THB: "฿",
-};
 const saleCurrencies = ["JPY", "RMB", "USD", "EUR", "THB"] as const;
 const scoreOptions = [100, 80, 60, 30, 0] as const;
 
 export function ItemDetailScreen() {
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const { items, deleteItem, markItemWorn, rateItem, sellItem } = useAppData();
   const { id } = useParams();
   const [isSellDialogOpen, setIsSellDialogOpen] = useState(false);
@@ -88,10 +81,7 @@ export function ItemDetailScreen() {
             </div>
             <div className="flex items-center justify-between">
               <span className="text-stone-500">{t("price")}</span>
-              <span className="font-semibold text-stone-900">
-                {currencySymbols[item.currency] ?? `${item.currency} `}
-                {Math.round(item.price).toLocaleString()}
-              </span>
+              <span className="font-semibold text-stone-900">{formatPriceByLanguage(item.price, item.currency, language)}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-stone-500">{t("wearCount")}</span>
@@ -178,7 +168,9 @@ export function ItemDetailScreen() {
                   <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
                 </div>
                 <div className="flex items-center gap-2 rounded-[18px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5">
-                  <span className="text-sm font-semibold text-stone-700">{currencySymbols[saleCurrency] ?? saleCurrency}</span>
+                  <span className="text-sm font-semibold text-stone-700">
+                    {saleCurrency === "JPY" ? "¥" : saleCurrency === "RMB" ? "CN¥" : saleCurrency === "USD" ? "$" : saleCurrency === "EUR" ? "€" : "฿"}
+                  </span>
                   <input
                     value={displayedSalePrice}
                     onChange={(event) => setSalePrice(event.target.value)}

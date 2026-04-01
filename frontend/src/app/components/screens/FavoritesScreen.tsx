@@ -1,8 +1,9 @@
 import { useAppData } from "../../app-data";
+import { formatPriceByLanguage } from "../../currency";
 import { useI18n } from "../../i18n";
 
 export function FavoritesScreen() {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const { marketplaceItems } = useAppData();
   const favoriteItems = marketplaceItems.filter((item) => item.isFavorite);
 
@@ -22,7 +23,7 @@ export function FavoritesScreen() {
             <div key={item.id} className="overflow-hidden rounded-[22px] bg-white shadow-[0_12px_28px_rgba(43,37,28,0.06)]">
               <img src={item.image} alt={item.name} className="aspect-[0.88] w-full object-cover" />
               <div className="p-3">
-                <div className="text-base font-semibold text-stone-900">¥{(item.price * 110).toLocaleString()}</div>
+                <div className="text-base font-semibold text-stone-900">{formatPriceByLanguage(item.price, item.currency, language)}</div>
               </div>
             </div>
           ))}

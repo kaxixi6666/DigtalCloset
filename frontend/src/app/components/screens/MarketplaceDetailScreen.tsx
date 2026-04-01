@@ -4,21 +4,14 @@ import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { api } from "../../api";
 import { useAppData } from "../../app-data";
+import { formatPriceByLanguage } from "../../currency";
 import { useI18n } from "../../i18n";
 import type { MarketplaceListingDetail, MarketplaceMessage } from "../../types";
-
-const currencySymbols: Record<string, string> = {
-  JPY: "¥",
-  RMB: "CN¥",
-  USD: "$",
-  EUR: "€",
-  THB: "฿",
-};
 
 export function MarketplaceDetailScreen() {
   const navigate = useNavigate();
   const { listingId } = useParams();
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const { profile } = useAppData();
   const [listing, setListing] = useState<MarketplaceListingDetail | null>(null);
   const [messages, setMessages] = useState<MarketplaceMessage[]>([]);
@@ -61,8 +54,8 @@ export function MarketplaceDetailScreen() {
 
   const formattedPrice = useMemo(() => {
     if (!listing) return "";
-    return `${currencySymbols[listing.currency] ?? `${listing.currency} `}${Math.round(listing.price).toLocaleString()}`;
-  }, [listing]);
+    return formatPriceByLanguage(listing.price, listing.currency, language);
+  }, [language, listing]);
 
   if (isLoading) {
     return (
