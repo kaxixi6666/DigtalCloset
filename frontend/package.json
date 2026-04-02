@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@capacitor/android": "^8.3.0",
+    "@capacitor/app": "^8.1.0",
+    "@capacitor/camera": "^8.0.2",
     "@capacitor/core": "^8.3.0",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",

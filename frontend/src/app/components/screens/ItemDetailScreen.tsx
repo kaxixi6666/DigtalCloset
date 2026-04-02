@@ -36,7 +36,7 @@ export function ItemDetailScreen() {
   }
 
   const seasons = item.season ? item.season.split("/").map((tag) => tag.trim()) : ["All Season"];
-  const displayedSalePrice = salePrice || String(Math.round(item.price));
+  const parsedSalePrice = Number(salePrice);
 
   return (
     <div className="min-h-full bg-[#f7f4ef] pb-10">
@@ -172,8 +172,8 @@ export function ItemDetailScreen() {
                     {saleCurrency === "JPY" ? "¥" : saleCurrency === "RMB" ? "CN¥" : saleCurrency === "USD" ? "$" : saleCurrency === "EUR" ? "€" : "฿"}
                   </span>
                   <input
-                    value={displayedSalePrice}
-                    onChange={(event) => setSalePrice(event.target.value)}
+                    value={salePrice}
+                    onChange={(event) => setSalePrice(event.target.value.replace(/[^\d.]/g, ""))}
                     inputMode="decimal"
                     className="w-full bg-transparent text-sm text-stone-900 outline-none"
                   />
@@ -190,11 +190,11 @@ export function ItemDetailScreen() {
               </button>
               <button
                 type="button"
-                disabled={isSelling || !Number(displayedSalePrice)}
+                disabled={isSelling || !Number.isFinite(parsedSalePrice) || parsedSalePrice <= 0}
                 onClick={async () => {
                   try {
                     setIsSelling(true);
-                    await sellItem(item.id, Number(displayedSalePrice), saleCurrency);
+                    await sellItem(item.id, parsedSalePrice, saleCurrency);
                     toast.success(t("listingCreated"));
                     setIsSellDialogOpen(false);
                     navigate("/marketplace");
