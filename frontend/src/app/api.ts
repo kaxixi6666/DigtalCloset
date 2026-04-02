@@ -1,4 +1,4 @@
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { getAuthUserEmail } from "./auth";
 import type {
   BootstrapResponse,
@@ -25,12 +25,38 @@ function buildUrl(path: string) {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const userEmail = getAuthUserEmail();
-  const response = await fetch(buildUrl(path), {
-    headers: {
-      "Content-Type": "application/json",
-      ...(userEmail ? { "X-Closet-User-Email": userEmail } : {}),
-      ...(init?.headers ?? {}),
-    },
+  const headers = {
+    "Content-Type": "application/json",
+    ...(userEmail ? { "X-Closet-User-Email": userEmail } : {}),
+    ...(init?.headers ?? {}),
+  };
+  const url = buildUrl(path);
+
+  if (Capacitor.isNativePlatform()) {
+    const nativeBody =
+      typeof init?.body === "string" && init.body.length > 0
+        ? JSON.parse(init.body)
+        : init?.body ?? undefined;
+    const nativeResponse = await CapacitorHttp.request({
+      url,
+      method: init?.method ?? "GET",
+      headers,
+      data: nativeBody,
+    });
+
+    if (nativeResponse.status < 200 || nativeResponse.status >= 300) {
+      const message =
+        typeof nativeResponse.data === "string"
+          ? nativeResponse.data
+          : JSON.stringify(nativeResponse.data);
+      throw new Error(message || `Request failed: ${nativeResponse.status}`);
+    }
+
+    return nativeResponse.data as T;
+  }
+
+  const response = await fetch(url, {
+    headers,
     ...init,
   });
 
