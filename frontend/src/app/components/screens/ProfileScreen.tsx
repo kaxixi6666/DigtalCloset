@@ -27,6 +27,8 @@ export function ProfileScreen() {
   const { t } = useI18n();
   const { profile } = useAppData();
   const authUserEmail = getAuthUserEmail();
+  const profileName = profile.username?.trim() || profile.email?.trim() || "Closet+";
+  const profileInitial = profileName.slice(0, 1).toUpperCase();
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const libraryInputRef = useRef<HTMLInputElement | null>(null);
   const [avatarImage, setAvatarImage] = useState<string | null>(null);
@@ -142,15 +144,15 @@ export function ProfileScreen() {
             className="relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-[#dce7f2] text-3xl font-bold text-stone-900"
           >
             {avatarImage ? (
-              <img src={avatarImage} alt={profile.username} className="h-full w-full object-cover" />
+              <img src={avatarImage} alt={profileName} className="h-full w-full object-cover" />
             ) : (
-              profile.username.slice(0, 1).toUpperCase()
+              profileInitial
             )}
             <span className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#a9c8b5] text-stone-900 shadow-[0_8px_18px_rgba(43,37,28,0.12)]">
               <Plus className="h-4 w-4" />
             </span>
           </button>
-          <div className="mt-4 text-2xl font-semibold tracking-[-0.03em] text-stone-900">{profile.username}</div>
+          <div className="mt-4 text-2xl font-semibold tracking-[-0.03em] text-stone-900">{profileName}</div>
         </div>
 
         <div className="mt-6 grid grid-cols-3 gap-3">
