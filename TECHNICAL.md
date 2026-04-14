@@ -98,12 +98,11 @@ Current schema areas:
 
 ### Container Architecture
 
-`docker-compose.yml` defines four services:
+`docker-compose.yml` defines three services:
 
-- `caddy`: reverse proxy for a portless frontend entrypoint and API forwarding
+- `caddy`: public web entrypoint that serves the built frontend and proxies API traffic
 - `db`: PostgreSQL 16
 - `backend`: FastAPI API container
-- `frontend`: Vite frontend container
 
 Persistent database storage is provided by the named Docker volume:
 
@@ -181,9 +180,21 @@ docker compose up --build
 Access points:
 
 - App entrypoint: `http://localhost`
-- Frontend dev server inside Docker: `frontend:5173`
 - Backend API inside Docker: `backend:8000`
 - PostgreSQL: `localhost:5432`
+
+For a real hostname, set `APP_DOMAIN` before `docker compose up -d --build`.
+
+Example:
+
+```bash
+export APP_DOMAIN=closet.example.com
+docker compose up -d --build
+```
+
+For GitHub Actions deployment, set the repository variable `APP_DOMAIN` to the same hostname.
+
+With a real domain pointed at the server, Caddy will serve the site on HTTPS automatically.
 
 Stop:
 
@@ -213,6 +224,7 @@ Optional repository variables:
 - `DEPLOY_PORT`: SSH port, defaults to `22`
 - `DEPLOY_PATH`: remote project path, defaults to `~/digitalcloset`
 - `TAILSCALE_TAGS`: tags assigned to the ephemeral GitHub Actions node, defaults to `tag:ci`
+- `APP_DOMAIN`: public hostname for the app, such as `closet.example.com`
 
 Deployment host guidance:
 
@@ -247,6 +259,6 @@ Tailscale requirements:
 
 - Frontend API requests use `/api/*`
 - Vite proxies local frontend API calls to `http://127.0.0.1:8000`
-- Docker deployments use Caddy as the external entrypoint so users can access the app without exposing the Vite port in the browser URL
+- Docker deployments use Caddy as the external entrypoint so users can access the app through a single URL without exposing a frontend dev server
 - Authentication UI currently stores a local token after successful login
 - PostgreSQL credentials should not be committed to Git-tracked config beyond local development defaults

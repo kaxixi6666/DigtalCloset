@@ -1,0 +1,158 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AppDataProvider, useAppData } from "./app-data";
+import type { BootstrapResponse, ClosetItem, MarketplaceItem, Outfit } from "./types";
+import { api } from "./api";
+
+vi.mock("./api", () => ({
+  api: {
+    bootstrap: vi.fn(),
+    createItem: vi.fn(),
+    deleteItem: vi.fn(),
+    markItemWorn: vi.fn(),
+    rateItem: vi.fn(),
+    sellItem: vi.fn(),
+    toggleMarketplaceFavorite: vi.fn(),
+    createOutfit: vi.fn(),
+    deleteOutfit: vi.fn(),
+    sendMessage: vi.fn(),
+    updateLanguage: vi.fn(),
+  },
+}));
+
+const mockedApi = vi.mocked(api);
+
+function makeBootstrapResponse(overrides: Partial<BootstrapResponse> = {}): BootstrapResponse {
+  return {
+    items: [
+      {
+        id: "seed1",
+        name: "Seed Cardigan",
+        category: "Tops",
+        color: "Beige",
+        brand: "Uniqlo",
+        image: "https://example.com/seed.jpg",
+        price: 48,
+        currency: "USD",
+        isFavorite: false,
+        season: "Winter",
+        purchaseDate: "2026-01-10",
+        wearCount: 2,
+        score: null,
+        createdAt: "2026-01-10T10:00:00",
+      },
+    ],
+    marketplaceItems: [],
+    outfits: [],
+    messages: [],
+    profile: {
+      id: 1,
+      username: "Maya Chen",
+      email: "maya@example.com",
+      totalItems: 1,
+      listings: 0,
+      favorites: 0,
+    },
+    settings: {
+      language: "en",
+    },
+    ...overrides,
+  };
+}
+
+describe("AppDataProvider", () => {
+  beforeEach(() => {
+    mockedApi.bootstrap.mockResolvedValue(makeBootstrapResponse());
+    mockedApi.createItem.mockReset();
+    mockedApi.deleteItem.mockReset();
+  });
+
+  it("adds a created item to the front of the closet and updates totals", async () => {
+    const createdItem: ClosetItem = {
+      id: "newitem01",
+      name: "New Coat",
+      category: "Outerwear",
+      color: "Brown",
+      brand: null,
+      image: "https://example.com/new.jpg",
+      price: 100,
+      currency: "USD",
+      isFavorite: false,
+      season: "Winter",
+      purchaseDate: "2026-04-12",
+      wearCount: 0,
+      score: null,
+      createdAt: "2026-04-12T10:00:00",
+    };
+    mockedApi.createItem.mockResolvedValue(createdItem);
+
+    const { result } = renderHook(() => useAppData(), {
+      wrapper: AppDataProvider,
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.createItem({
+        name: "New Coat",
+        category: "Outerwear",
+        color: "Brown",
+        season: "Winter",
+        purchase_date: "2026-04-12",
+        price: 100,
+        currency: "USD",
+        image: "https://example.com/new.jpg",
+      });
+    });
+
+    expect(result.current.items[0]).toEqual(createdItem);
+    expect(result.current.profile.totalItems).toBe(2);
+    expect(mockedApi.createItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes a deleted item from closet, marketplace, and outfits", async () => {
+    const marketplaceItem: MarketplaceItem = {
+      id: "listing1",
+      itemId: "seed1",
+      ownerUserId: 1,
+      ownerUsername: "Maya Chen",
+      name: "Seed Cardigan",
+      category: "Tops",
+      color: "Beige",
+      image: "https://example.com/seed.jpg",
+      price: 48,
+      currency: "USD",
+      isFavorite: false,
+      createdAt: "2026-01-10T10:00:00",
+    };
+    const outfit: Outfit = {
+      id: "outfit1",
+      name: "Weekend",
+      itemIds: ["seed1", "other"],
+      createdDate: "2026-04-01",
+    };
+    mockedApi.bootstrap.mockResolvedValue(
+      makeBootstrapResponse({
+        marketplaceItems: [marketplaceItem],
+        outfits: [outfit],
+      }),
+    );
+    mockedApi.deleteItem.mockResolvedValue({ ok: true });
+
+    const { result } = renderHook(() => useAppData(), {
+      wrapper: AppDataProvider,
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.deleteItem("seed1");
+    });
+
+    expect(result.current.items).toHaveLength(0);
+    expect(result.current.marketplaceItems).toHaveLength(0);
+    expect(result.current.outfits[0].itemIds).toEqual(["other"]);
+    expect(result.current.profile.totalItems).toBe(0);
+    expect(mockedApi.deleteItem).toHaveBeenCalledWith("seed1");
+  });
+});

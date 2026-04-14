@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { useNavigate } from "react-router";
-import { Heart, X } from "lucide-react";
+import { Heart } from "lucide-react";
 import type { ClosetItem as ClothingItem } from "../types";
 
 interface ClothingCardProps {
