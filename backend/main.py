@@ -146,7 +146,7 @@ def parse_listing(row: dict[str, Any]) -> dict[str, Any]:
         "condition": row["condition_label"],
         "distance": row["distance_label"],
         "season": row["season"],
-        "isFavorite": to_bool(row["is_favorite"]),
+        "isFavorite": to_bool(row.get("viewer_is_favorite", row["is_favorite"])),
         "isNearby": to_bool(row["is_nearby"]),
     }
 
@@ -188,7 +188,17 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
     ]
     listings = [
         parse_listing(row)
-        for row in fetch_all(connection, "SELECT * FROM marketplace_listings ORDER BY created_at DESC")
+        for row in fetch_all(
+            connection,
+            """
+            SELECT l.*, (mf.user_id IS NOT NULL) AS viewer_is_favorite
+            FROM marketplace_listings l
+            LEFT JOIN marketplace_favorites mf
+                ON mf.listing_id = l.id AND mf.user_id = %s
+            ORDER BY l.created_at DESC
+            """,
+            (user["id"],),
+        )
     ]
     outfits: list[dict[str, Any]] = []
     for outfit in fetch_all(
@@ -227,6 +237,11 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
     ]
     settings = fetch_one(connection, "SELECT language FROM settings WHERE id = %s", (user["id"],))
     listing_count = scalar(connection, "SELECT COUNT(*) FROM marketplace_listings WHERE user_id = %s", (user["id"],))
+    marketplace_favorite_count = scalar(
+        connection,
+        "SELECT COUNT(*) FROM marketplace_favorites WHERE user_id = %s",
+        (user["id"],),
+    )
 
     return {
         "items": items,
@@ -239,8 +254,7 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
             "email": user["email"],
             "totalItems": len(items),
             "listings": listing_count or 0,
-            "favorites": len([item for item in items if item["isFavorite"]])
-            + len([item for item in listings if item["isFavorite"] and item.get("ownerUserId") == user["id"]]),
+            "favorites": len([item for item in items if item["isFavorite"]]) + (marketplace_favorite_count or 0),
         },
         "settings": {
             "language": settings["language"] if settings else "en",
@@ -313,6 +327,18 @@ def init_db() -> None:
                 is_favorite BOOLEAN NOT NULL DEFAULT FALSE,
                 is_nearby BOOLEAN NOT NULL DEFAULT FALSE,
                 created_at TIMESTAMP NOT NULL
+            )
+            """,
+        )
+        execute(
+            connection,
+            """
+            CREATE TABLE IF NOT EXISTS marketplace_favorites (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+                listing_id TEXT NOT NULL REFERENCES marketplace_listings (id) ON DELETE CASCADE,
+                created_at TIMESTAMP NOT NULL,
+                UNIQUE (user_id, listing_id)
             )
             """,
         )
@@ -708,41 +734,66 @@ def sell_item(
 
 
 @app.post("/api/marketplace/{listing_id}/favorite")
-def toggle_marketplace_favorite(listing_id: str) -> dict[str, Any]:
+def toggle_marketplace_favorite(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
     with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
         listing = fetch_one(
             connection,
-            "SELECT is_favorite FROM marketplace_listings WHERE id = %s",
+            "SELECT id FROM marketplace_listings WHERE id = %s",
             (listing_id,),
         )
         if not listing:
             raise HTTPException(status_code=404, detail="Listing not found")
-        next_value = not to_bool(listing["is_favorite"])
-        execute(
+        favorite = fetch_one(
             connection,
-            "UPDATE marketplace_listings SET is_favorite = %s WHERE id = %s",
-            (next_value, listing_id),
+            "SELECT id FROM marketplace_favorites WHERE user_id = %s AND listing_id = %s",
+            (user["id"], listing_id),
         )
-        row = fetch_one(connection, "SELECT * FROM marketplace_listings WHERE id = %s", (listing_id,))
+        if favorite:
+            execute(
+                connection,
+                "DELETE FROM marketplace_favorites WHERE user_id = %s AND listing_id = %s",
+                (user["id"], listing_id),
+            )
+        else:
+            execute(
+                connection,
+                "INSERT INTO marketplace_favorites (user_id, listing_id, created_at) VALUES (%s, %s, %s)",
+                (user["id"], listing_id, datetime.utcnow()),
+            )
+        row = fetch_one(
+            connection,
+            """
+            SELECT l.*, (mf.user_id IS NOT NULL) AS viewer_is_favorite
+            FROM marketplace_listings l
+            LEFT JOIN marketplace_favorites mf
+                ON mf.listing_id = l.id AND mf.user_id = %s
+            WHERE l.id = %s
+            """,
+            (user["id"], listing_id),
+        )
         return parse_listing(row)
 
 
 @app.get("/api/marketplace/{listing_id}")
 def get_marketplace_listing(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
     with get_db() as connection:
-        require_user(connection, x_closet_user_email)
+        user = require_user(connection, x_closet_user_email)
         row = fetch_one(
             connection,
             """
             SELECT
                 l.*,
+                (mf.user_id IS NOT NULL) AS viewer_is_favorite,
                 COALESCE(i.purchase_date, '') AS purchase_date,
                 COALESCE(i.wear_count, 0) AS wear_count
             FROM marketplace_listings l
             LEFT JOIN closet_items i ON i.id = l.item_id
+            LEFT JOIN marketplace_favorites mf
+                ON mf.listing_id = l.id AND mf.user_id = %s
             WHERE l.id = %s
             """,
-            (listing_id,),
+            (user["id"], listing_id),
         )
         if not row:
             raise HTTPException(status_code=404, detail="Listing not found")

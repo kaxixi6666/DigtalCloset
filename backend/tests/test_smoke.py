@@ -33,6 +33,12 @@ class FakeDB:
                 "username": "Maya Chen",
                 "email": "maya@example.com",
                 "password": "password123",
+            },
+            "alex@example.com": {
+                "id": 2,
+                "username": "Alex",
+                "email": "alex@example.com",
+                "password": "password123",
             }
         }
         self.items_by_id = {
@@ -55,6 +61,7 @@ class FakeDB:
             }
         }
         self.marketplace_by_id: dict[str, dict[str, object]] = {}
+        self.marketplace_favorites: set[tuple[int, str]] = set()
         self.outfits_by_id: dict[str, dict[str, object]] = {}
         self.settings_by_user_id = {1: "en"}
 
@@ -92,7 +99,12 @@ class BackendSmokeTests(unittest.TestCase):
                 if item["user_id"] == user_id
             ]
             listings = [
-                backend_main.parse_listing(listing)
+                backend_main.parse_listing(
+                    {
+                        **listing,
+                        "viewer_is_favorite": (user_id, str(listing["id"])) in self.db.marketplace_favorites,
+                    }
+                )
                 for listing in self.db.marketplace_by_id.values()
             ]
             outfits = [
@@ -116,7 +128,8 @@ class BackendSmokeTests(unittest.TestCase):
                     "email": user["email"],
                     "totalItems": len(items),
                     "listings": len([listing for listing in listings if listing["ownerUserId"] == user["id"]]),
-                    "favorites": len([item for item in items if item["isFavorite"]]),
+                    "favorites": len([item for item in items if item["isFavorite"]])
+                    + len([favorite for favorite in self.db.marketplace_favorites if favorite[0] == user_id]),
                 },
                 "settings": {"language": self.db.settings_by_user_id.get(user_id, "en")},
             }
@@ -160,6 +173,26 @@ class BackendSmokeTests(unittest.TestCase):
 
             if "select * from marketplace_listings where id = %s" in normalized:
                 return self.db.marketplace_by_id.get(params[0])
+
+            if "select id from marketplace_listings where id = %s" in normalized:
+                listing = self.db.marketplace_by_id.get(params[0])
+                return {"id": params[0]} if listing else None
+
+            if "select id from marketplace_favorites where user_id = %s and listing_id = %s" in normalized:
+                user_id, listing_id = params
+                return {"id": 1} if (user_id, listing_id) in self.db.marketplace_favorites else None
+
+            if "select l.*, (mf.user_id is not null) as viewer_is_favorite" in normalized:
+                user_id, listing_id = params
+                listing = self.db.marketplace_by_id.get(listing_id)
+                if not listing:
+                    return None
+                return {
+                    **listing,
+                    "viewer_is_favorite": (user_id, listing_id) in self.db.marketplace_favorites,
+                    "purchase_date": "",
+                    "wear_count": 0,
+                }
 
             if "select id from outfits where id = %s and user_id = %s" in normalized:
                 outfit_id, user_id = params
@@ -291,6 +324,19 @@ class BackendSmokeTests(unittest.TestCase):
                 ]
                 for listing_id in listing_ids:
                     del self.db.marketplace_by_id[listing_id]
+                    self.db.marketplace_favorites = {
+                        favorite for favorite in self.db.marketplace_favorites if favorite[1] != listing_id
+                    }
+                return
+
+            if "insert into marketplace_favorites" in normalized:
+                user_id, listing_id, _created_at = params
+                self.db.marketplace_favorites.add((user_id, listing_id))
+                return
+
+            if "delete from marketplace_favorites where user_id = %s and listing_id = %s" in normalized:
+                user_id, listing_id = params
+                self.db.marketplace_favorites.discard((user_id, listing_id))
                 return
 
             if "delete from outfit_items where item_id = %s" in normalized:
@@ -465,3 +511,45 @@ class BackendSmokeTests(unittest.TestCase):
                 backend_main.get_bootstrap("unknown@example.com")
             self.assertEqual(error.exception.status_code, 401)
             self.assertEqual(error.exception.detail, "User not found")
+
+    def test_marketplace_favorites_are_scoped_by_authenticated_email(self):
+        created_item = backend_main.create_item(
+            backend_main.ItemCreate(
+                name="Shared Marketplace Coat",
+                category="Outerwear",
+                color="Brown",
+                season="Winter",
+                purchase_date="2026-04-02",
+                price=120,
+                currency="USD",
+                image=None,
+            ),
+            "maya@example.com",
+        )
+        listing = backend_main.sell_item(
+            created_item["id"],
+            backend_main.ItemSellPayload(price=80, currency="USD"),
+            "maya@example.com",
+        )
+
+        with self.subTest("another user can favorite without changing my favorite state"):
+            alex_listing = backend_main.toggle_marketplace_favorite(listing["id"], "alex@example.com")
+            maya_payload = backend_main.get_bootstrap("maya@example.com")
+            alex_payload = backend_main.get_bootstrap("alex@example.com")
+
+            maya_listing = next(item for item in maya_payload["marketplaceItems"] if item["id"] == listing["id"])
+            alex_bootstrap_listing = next(item for item in alex_payload["marketplaceItems"] if item["id"] == listing["id"])
+
+            self.assertTrue(alex_listing["isFavorite"])
+            self.assertFalse(maya_listing["isFavorite"])
+            self.assertTrue(alex_bootstrap_listing["isFavorite"])
+            self.assertEqual(maya_payload["profile"]["favorites"], 0)
+            self.assertEqual(alex_payload["profile"]["favorites"], 1)
+
+        with self.subTest("unfavoriting only affects the same authenticated user"):
+            backend_main.toggle_marketplace_favorite(listing["id"], "alex@example.com")
+            alex_payload = backend_main.get_bootstrap("alex@example.com")
+            alex_bootstrap_listing = next(item for item in alex_payload["marketplaceItems"] if item["id"] == listing["id"])
+
+            self.assertFalse(alex_bootstrap_listing["isFavorite"])
+            self.assertEqual(alex_payload["profile"]["favorites"], 0)
