@@ -134,12 +134,12 @@ export const api = {
       body: JSON.stringify({ language }),
     }),
   login: (payload: { email: string; password: string }) =>
-    request<{ username: string; email: string }>("/api/auth/login", {
+    request<{ id: number; username: string; email: string; token: string }>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
   register: (payload: { username: string; email: string; password: string }) =>
-    request<{ username: string; email: string }>("/api/auth/register", {
+    request<{ id: number; username: string; email: string }>("/api/auth/register", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

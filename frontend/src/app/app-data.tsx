@@ -11,7 +11,7 @@ import type { BootstrapResponse, ChatMessage, ClosetItem, MarketplaceItem, Outfi
 
 type AppDataContextValue = BootstrapResponse & {
   isLoading: boolean;
-  reloadBootstrap: () => Promise<void>;
+  reloadBootstrap: () => Promise<BootstrapResponse>;
   createItem: (payload: {
     name: string;
     category: string;
@@ -73,6 +73,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     const data = await api.bootstrap();
     setState(data);
     setIsLoading(false);
+    return data;
   }
 
   useEffect(() => {
@@ -93,7 +94,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       ...state,
       isLoading,
       async reloadBootstrap() {
-        await loadBootstrap();
+        return loadBootstrap();
       },
       async createItem(payload) {
         const item = await api.createItem(payload);

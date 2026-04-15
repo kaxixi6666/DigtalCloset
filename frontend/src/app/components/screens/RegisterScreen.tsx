@@ -1,6 +1,6 @@
-import axios from "axios";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
+import { api } from "../../api";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 import { hasAuthToken, setAuthSession } from "../../auth";
@@ -9,7 +9,7 @@ export function RegisterScreen() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useI18n();
-  const { reloadBootstrap, setProfile } = useAppData();
+  const { reloadBootstrap } = useAppData();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -76,42 +76,22 @@ export function RegisterScreen() {
       setIsSubmitting(true);
       setSubmitError("");
 
-      const registerResponse = await axios.post<{
-        id: number;
-        username: string;
-        email: string;
-      }>("/api/auth/register", {
+      await api.register({
         username: trimmedUsername,
         email: trimmedEmail,
         password,
       });
 
-      const loginResponse = await axios.post<{
-        id: number;
-        username: string;
-        email: string;
-        token: string;
-      }>("/api/auth/login", {
+      const loginResponse = await api.login({
         email: trimmedEmail,
         password,
       });
 
-      setAuthSession(loginResponse.data.token, loginResponse.data.email);
-      setProfile((current) => ({
-        ...current,
-        id: registerResponse.data.id,
-        username: registerResponse.data.username,
-        email: registerResponse.data.email,
-      }));
+      setAuthSession(loginResponse.token, loginResponse.email);
       await reloadBootstrap();
       navigate(redirectTarget, { replace: true });
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        const detail = error.response?.data?.detail;
-        setSubmitError(typeof detail === "string" ? detail : t("registerFailed"));
-      } else {
-        setSubmitError(t("registerFailed"));
-      }
+      setSubmitError(error instanceof Error && error.message ? error.message : t("registerFailed"));
     } finally {
       setIsSubmitting(false);
     }
