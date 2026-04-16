@@ -238,6 +238,50 @@ class BackendSmokeTests(unittest.TestCase):
                 }
                 return
 
+            if "update closet_items set name = %s," in normalized:
+                (
+                    name,
+                    category,
+                    color,
+                    image,
+                    price,
+                    currency,
+                    season,
+                    purchase_date,
+                    item_id,
+                    user_id,
+                ) = params
+                item = self.db.items_by_id.get(item_id)
+                if item and item["user_id"] == user_id:
+                    item.update(
+                        {
+                            "name": name,
+                            "category": category,
+                            "color": color,
+                            "image": image,
+                            "price": price,
+                            "currency": currency,
+                            "season": season,
+                            "purchase_date": purchase_date,
+                        }
+                    )
+                return
+
+            if "update marketplace_listings set name = %s," in normalized:
+                name, category, color, image, season, item_id, user_id = params
+                for listing in self.db.marketplace_by_id.values():
+                    if listing["item_id"] == item_id and listing["user_id"] == user_id:
+                        listing.update(
+                            {
+                                "name": name,
+                                "category": category,
+                                "color": color,
+                                "image": image,
+                                "season": season,
+                            }
+                        )
+                return
+
             if "update closet_items set wear_count = wear_count + 1" in normalized:
                 item_id, user_id = params
                 item = self.db.items_by_id.get(item_id)
@@ -402,34 +446,49 @@ class BackendSmokeTests(unittest.TestCase):
                     image="data:image/jpeg;base64,smoke",
                 )
 
-    @unittest.skip("Item edit flow is not implemented yet; keep this gap non-blocking in CI.")
     def test_flow_b_edit_item_save_then_persists_after_reload(self):
         with self.subTest("happy path regression"):
-            update_routes = [
-                route
-                for route in backend_main.app.routes
-                if route.path == "/api/items/{item_id}" and {"PUT", "PATCH"} & set(route.methods or [])
-            ]
-            self.assertTrue(
-                update_routes,
-                "Repro: login -> open an item -> try to edit and save -> no backend update endpoint exists, so the updated value cannot persist after reload.",
+            updated_item = backend_main.update_item(
+                "seed1",
+                backend_main.ItemUpdate(
+                    name="Updated Cardigan",
+                    category="Outerwear",
+                    color="Gray",
+                    season="Winter/Spring",
+                    purchase_date="2026-02-14",
+                    price=88,
+                    currency="EUR",
+                    image="https://example.com/updated.jpg",
+                ),
+                "maya@example.com",
             )
+            self.assertEqual(updated_item["name"], "Updated Cardigan")
+            self.assertEqual(updated_item["price"], 88)
+            self.assertEqual(updated_item["currency"], "EUR")
+
+            payload = backend_main.get_bootstrap("maya@example.com")
+            refreshed = next(item for item in payload["items"] if item["id"] == "seed1")
+            self.assertEqual(refreshed["name"], "Updated Cardigan")
+            self.assertEqual(refreshed["purchaseDate"], "2026-02-14")
+            self.assertEqual(refreshed["category"], "Outerwear")
 
         with self.subTest("invalid input regression"):
-            item_detail_source = (
-                Path(__file__).resolve().parents[2]
-                / "frontend"
-                / "src"
-                / "app"
-                / "components"
-                / "screens"
-                / "ItemDetailScreen.tsx"
-            ).read_text()
-            self.assertIn(
-                "Edit",
-                item_detail_source,
-                "Repro: there is no edit UI/action on the clothing detail screen, so invalid edit-save handling cannot be exercised.",
-            )
+            with self.assertRaises(backend_main.HTTPException) as error:
+                backend_main.update_item(
+                    "missing-item",
+                    backend_main.ItemUpdate(
+                        name="Updated Cardigan",
+                        category="Outerwear",
+                        color="Gray",
+                        season="Winter",
+                        purchase_date="2026-02-14",
+                        price=88,
+                        currency="EUR",
+                        image="https://example.com/updated.jpg",
+                    ),
+                    "maya@example.com",
+                )
+            self.assertEqual(error.exception.status_code, 404)
 
     def test_flow_c_delete_item_then_removed_from_ui_and_backend_fetch(self):
         created_item = backend_main.create_item(

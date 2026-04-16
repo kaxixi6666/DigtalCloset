@@ -39,6 +39,10 @@ class ItemCreate(BaseModel):
     image: str | None = None
 
 
+class ItemUpdate(ItemCreate):
+    pass
+
+
 class OutfitCreate(BaseModel):
     name: str
     item_ids: list[str]
@@ -624,6 +628,71 @@ def create_item(payload: ItemCreate, x_closet_user_email: str | None = Header(de
             ),
         )
         row = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s", (item_id,))
+        return parse_item(row)
+
+
+@app.put("/api/items/{item_id}")
+def update_item(
+    item_id: str,
+    payload: ItemUpdate,
+    x_closet_user_email: str | None = Header(default=None),
+) -> dict[str, Any]:
+    with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
+        current = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user["id"]))
+        if not current:
+            raise HTTPException(status_code=404, detail="Item not found")
+
+        next_image = payload.image or current["image"]
+        execute(
+            connection,
+            """
+            UPDATE closet_items
+            SET name = %s,
+                category = %s,
+                color = %s,
+                image = %s,
+                price = %s,
+                currency = %s,
+                season = %s,
+                purchase_date = %s
+            WHERE id = %s AND user_id = %s
+            """,
+            (
+                payload.name,
+                payload.category,
+                payload.color,
+                next_image,
+                payload.price,
+                payload.currency,
+                payload.season,
+                payload.purchase_date,
+                item_id,
+                user["id"],
+            ),
+        )
+        execute(
+            connection,
+            """
+            UPDATE marketplace_listings
+            SET name = %s,
+                category = %s,
+                color = %s,
+                image = %s,
+                season = %s
+            WHERE item_id = %s AND user_id = %s
+            """,
+            (
+                payload.name,
+                payload.category,
+                payload.color,
+                next_image,
+                payload.season,
+                item_id,
+                user["id"],
+            ),
+        )
+        row = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user["id"]))
         return parse_item(row)
 
 

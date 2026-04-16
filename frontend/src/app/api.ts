@@ -85,6 +85,23 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  updateItem: (
+    itemId: string,
+    payload: {
+      name: string;
+      category: string;
+      color: string;
+      season: string;
+      purchase_date: string;
+      price: number;
+      currency: string;
+      image?: string | null;
+    },
+  ) =>
+    request<ClosetItem>(`/api/items/${itemId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
   deleteItem: (itemId: string) =>
     request<{ ok: boolean }>(`/api/items/${itemId}`, {
       method: "DELETE",

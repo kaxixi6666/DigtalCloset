@@ -22,6 +22,16 @@ type AppDataContextValue = BootstrapResponse & {
     currency: string;
     image?: string | null;
   }) => Promise<ClosetItem>;
+  updateItem: (itemId: string, payload: {
+    name: string;
+    category: string;
+    color: string;
+    season: string;
+    purchase_date: string;
+    price: number;
+    currency: string;
+    image?: string | null;
+  }) => Promise<ClosetItem>;
   deleteItem: (itemId: string) => Promise<void>;
   markItemWorn: (itemId: string) => Promise<ClosetItem>;
   rateItem: (itemId: string, score: number) => Promise<ClosetItem>;
@@ -103,6 +113,29 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           return { ...next, profile: recomputeProfile(next) };
         });
         return item;
+      },
+      async updateItem(itemId, payload) {
+        const updated = await api.updateItem(itemId, payload);
+        setState((current) => {
+          const next = {
+            ...current,
+            items: current.items.map((item) => (item.id === itemId ? updated : item)),
+            marketplaceItems: current.marketplaceItems.map((item) =>
+              item.itemId === itemId
+                ? {
+                    ...item,
+                    name: updated.name,
+                    category: updated.category,
+                    color: updated.color,
+                    image: updated.image,
+                    season: updated.season,
+                  }
+                : item,
+            ),
+          };
+          return { ...next, profile: recomputeProfile(next) };
+        });
+        return updated;
       },
       async deleteItem(itemId) {
         await api.deleteItem(itemId);
