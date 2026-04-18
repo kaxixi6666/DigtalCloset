@@ -40,7 +40,7 @@ class ItemCreate(BaseModel):
 
 
 class ItemUpdate(ItemCreate):
-    pass
+    wear_count: int | None = None
 
 
 class OutfitCreate(BaseModel):
@@ -651,7 +651,11 @@ def update_item(
         if not current:
             raise HTTPException(status_code=404, detail="Item not found")
 
+        if payload.wear_count is not None and payload.wear_count < 0:
+            raise HTTPException(status_code=400, detail="Wear count must be zero or greater")
+
         next_image = payload.image or current["image"]
+        next_wear_count = payload.wear_count if payload.wear_count is not None else current["wear_count"]
         execute(
             connection,
             """
@@ -663,7 +667,8 @@ def update_item(
                 price = %s,
                 currency = %s,
                 season = %s,
-                purchase_date = %s
+                purchase_date = %s,
+                wear_count = %s
             WHERE id = %s AND user_id = %s
             """,
             (
@@ -675,6 +680,7 @@ def update_item(
                 payload.currency,
                 payload.season,
                 payload.purchase_date,
+                next_wear_count,
                 item_id,
                 user["id"],
             ),

@@ -31,6 +31,7 @@ type AppDataContextValue = BootstrapResponse & {
     price: number;
     currency: string;
     image?: string | null;
+    wear_count?: number;
   }) => Promise<ClosetItem>;
   deleteItem: (itemId: string) => Promise<void>;
   markItemWorn: (itemId: string) => Promise<ClosetItem>;

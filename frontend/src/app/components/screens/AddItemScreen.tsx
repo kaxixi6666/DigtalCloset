@@ -4,18 +4,19 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import { ItemFormFields, type ItemFormState } from "../items/ItemFormFields";
+import { fileToCompressedDataUrl } from "../items/item-image";
 import { useI18n } from "../../i18n";
 
 export function AddItemScreen() {
   const navigate = useNavigate();
   const { language, t } = useI18n();
-  const { createItem } = useAppData();
+  const { createItem, reloadBootstrap } = useAppData();
   const [formState, setFormState] = useState<ItemFormState>(() => ({
-    name: t("newClosetItemDefaultName"),
-    category: "Tops",
-    selectedSeasons: ["Summer"],
-    selectedColor: "Beige",
-    purchaseDate: "2026-03-29",
+    name: "",
+    category: "",
+    selectedSeasons: [],
+    selectedColor: "Other",
+    purchaseDate: "",
     price: "",
     currency:
     language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD",
@@ -27,9 +28,43 @@ export function AddItemScreen() {
     setFormState((current) => ({
       ...current,
       currency: language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD",
-      name: current.name === "" || current.name === t("newClosetItemDefaultName") ? t("newClosetItemDefaultName") : current.name,
     }));
-  }, [language, t]);
+  }, [language]);
+
+  const parsedPrice = Number(formState.price || 0);
+  const canSaveSingle = Boolean(formState.previewImage) && Number.isFinite(parsedPrice) && parsedPrice >= 0;
+
+  async function handleBatchFilesSelected(files: File[]) {
+    try {
+      setIsSaving(true);
+      const images = await Promise.all(files.map((file) => fileToCompressedDataUrl(file)));
+      let createdCount = 0;
+
+      // Batch mode creates one item per image and keeps metadata empty by default.
+      for (const image of images) {
+        await createItem({
+          name: "",
+          category: "",
+          color: "Other",
+          season: "",
+          purchase_date: "",
+          price: 0,
+          currency: formState.currency,
+          image,
+        });
+        createdCount += 1;
+      }
+
+      await reloadBootstrap();
+      toast.success(t("batchUploadSuccess", { count: createdCount }));
+      navigate("/closet", { replace: true });
+    } catch (error) {
+      console.error("Failed to batch save items", error);
+      toast.error(t("batchUploadError"));
+    } finally {
+      setIsSaving(false);
+    }
+  }
 
   return (
     <div className="min-h-full bg-[#f7f4ef] px-4 pb-10 pt-5">
@@ -45,26 +80,33 @@ export function AddItemScreen() {
       </div>
 
       <div className="rounded-[24px] bg-white p-5 shadow-[0_14px_36px_rgba(43,37,28,0.06)]">
-        <ItemFormFields value={formState} onChange={setFormState} />
+        <ItemFormFields
+          value={formState}
+          onChange={setFormState}
+          allowBatchLibraryUpload
+          isImageSelectionDisabled={isSaving}
+          onBatchFilesSelected={handleBatchFilesSelected}
+        />
       </div>
 
       <div className="mt-5 grid gap-3">
         <button
           type="button"
-          disabled={isSaving}
+          disabled={isSaving || !canSaveSingle}
           onClick={async () => {
             try {
               setIsSaving(true);
               await createItem({
-                name: formState.name.trim() || t("newClosetItemDefaultName"),
+                name: formState.name.trim(),
                 category: formState.category,
                 color: formState.selectedColor,
-                season: formState.selectedSeasons.join("/") || "All Season",
+                season: formState.selectedSeasons.join("/"),
                 purchase_date: formState.purchaseDate,
-                price: Number(formState.price || 0),
+                price: parsedPrice,
                 currency: formState.currency,
                 image: formState.previewImage,
               });
+              await reloadBootstrap();
               toast.success(t("itemSaveSuccess"));
               navigate("/closet", { replace: true });
             } catch (error) {

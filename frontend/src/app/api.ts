@@ -96,6 +96,7 @@ export const api = {
       price: number;
       currency: string;
       image?: string | null;
+      wear_count?: number;
     },
   ) =>
     request<ClosetItem>(`/api/items/${itemId}`, {

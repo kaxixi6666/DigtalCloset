@@ -8,6 +8,7 @@ vi.mock("./api", () => ({
   api: {
     bootstrap: vi.fn(),
     createItem: vi.fn(),
+    updateItem: vi.fn(),
     deleteItem: vi.fn(),
     markItemWorn: vi.fn(),
     rateItem: vi.fn(),
@@ -66,6 +67,7 @@ describe("AppDataProvider", () => {
   beforeEach(() => {
     mockedApi.bootstrap.mockResolvedValue(makeBootstrapResponse());
     mockedApi.createItem.mockReset();
+    mockedApi.updateItem.mockReset();
     mockedApi.deleteItem.mockReset();
     mockedApi.updateProfileAvatar.mockReset();
   });
@@ -157,6 +159,49 @@ describe("AppDataProvider", () => {
     expect(result.current.outfits[0].itemIds).toEqual(["other"]);
     expect(result.current.profile.totalItems).toBe(0);
     expect(mockedApi.deleteItem).toHaveBeenCalledWith("seed1");
+  });
+
+  it("applies item updates including wear count", async () => {
+    const updatedItem: ClosetItem = {
+      id: "seed1",
+      name: "Seed Cardigan Updated",
+      category: "",
+      color: "Black",
+      brand: "Uniqlo",
+      image: "https://example.com/updated.jpg",
+      price: 0,
+      currency: "USD",
+      isFavorite: false,
+      season: "",
+      purchaseDate: "",
+      wearCount: 7,
+      score: null,
+    };
+    mockedApi.updateItem.mockResolvedValue(updatedItem);
+
+    const { result } = renderHook(() => useAppData(), {
+      wrapper: AppDataProvider,
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.updateItem("seed1", {
+        name: "Seed Cardigan Updated",
+        category: "",
+        color: "Black",
+        season: "",
+        purchase_date: "",
+        price: 0,
+        currency: "USD",
+        image: "https://example.com/updated.jpg",
+        wear_count: 7,
+      });
+    });
+
+    expect(result.current.items[0]).toEqual(updatedItem);
+    expect(result.current.items[0].wearCount).toBe(7);
+    expect(mockedApi.updateItem).toHaveBeenCalledWith("seed1", expect.objectContaining({ wear_count: 7 }));
   });
 
   it("updates the profile avatar from the backend response", async () => {
