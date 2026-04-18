@@ -4,6 +4,7 @@ import { api } from "../../api";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 import { hasAuthToken, setAuthSession } from "../../auth";
+import { AuthLanguageSelector } from "../auth/AuthLanguageSelector";
 
 export function RegisterScreen() {
   const navigate = useNavigate();
@@ -100,6 +101,10 @@ export function RegisterScreen() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#f5f1ea] px-4 py-8">
       <div className="w-full max-w-[420px] rounded-[28px] border border-stone-200/80 bg-white p-7 shadow-[0_20px_60px_rgba(43,37,28,0.10)]">
+        <div className="flex justify-end">
+          <AuthLanguageSelector />
+        </div>
+
         <div className="text-center">
           <p className="text-[32px] font-semibold tracking-[-0.04em] text-stone-900">Closet+</p>
           <p className="mt-2 text-sm text-stone-500">{t("registerSubtitle")}</p>
@@ -120,7 +125,7 @@ export function RegisterScreen() {
           </label>
 
           <label className="grid gap-2">
-            <span className="text-sm font-medium text-stone-700">{t("email")}</span>
+            <span className="text-sm font-medium text-stone-700">{t("auth.email")}</span>
             <input
               type="email"
               value={email}
@@ -134,7 +139,7 @@ export function RegisterScreen() {
           </label>
 
           <label className="grid gap-2">
-            <span className="text-sm font-medium text-stone-700">{t("password")}</span>
+            <span className="text-sm font-medium text-stone-700">{t("auth.password")}</span>
             <input
               type="password"
               value={password}
@@ -185,7 +190,7 @@ export function RegisterScreen() {
             state={location.state}
             className="font-semibold text-stone-900 underline-offset-4 hover:underline"
           >
-            {t("login")}
+            {t("auth.login")}
           </Link>
         </div>
       </div>

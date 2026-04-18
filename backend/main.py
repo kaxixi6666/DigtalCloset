@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from app.db import execute, fetch_one, get_db
 from app.init_db import init_db
 from app.routers.auth import AuthPayload, login, register, router as auth_router
+from app.routers.chat import MessageCreate, create_message, router as chat_router
 from app.routers.items import (
     ItemCreate,
     ItemScorePayload,
@@ -33,6 +34,7 @@ from app.routers.marketplace import (
     router as marketplace_router,
     toggle_marketplace_favorite,
 )
+from app.routers.outfits import OutfitCreate, create_outfit, delete_outfit, router as outfits_router
 from app.routers.profile import ProfileAvatarUpdate, router as profile_router, update_profile_avatar
 from app.routers.settings import LanguageUpdate, router as settings_router, update_language
 from app.services.auth_service import require_user
@@ -63,16 +65,8 @@ app.include_router(items_router)
 app.include_router(marketplace_router)
 app.include_router(settings_router)
 app.include_router(profile_router)
-
-
-class OutfitCreate(BaseModel):
-    name: str
-    item_ids: list[str]
-
-
-class MessageCreate(BaseModel):
-    text: str
-    sender: str
+app.include_router(outfits_router)
+app.include_router(chat_router)
 
 
 @app.on_event("startup")
@@ -90,66 +84,6 @@ def get_bootstrap(x_closet_user_email: str | None = Header(default=None)) -> dic
     with get_db() as connection:
         user = require_user(connection, x_closet_user_email)
         return fetch_bootstrap(connection, user)
-
-
-@app.post("/api/outfits")
-def create_outfit(payload: OutfitCreate, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
-    from uuid import uuid4
-
-    outfit_id = f"o_{uuid4().hex[:8]}"
-    created_date = datetime.utcnow().date().isoformat()
-    with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
-        execute(
-            connection,
-            "INSERT INTO outfits (id, user_id, name, created_date, created_at) VALUES (%s, %s, %s, %s, %s)",
-            (outfit_id, user["id"], payload.name, created_date, datetime.utcnow()),
-        )
-        for item_id in payload.item_ids:
-            execute(
-                connection,
-                "INSERT INTO outfit_items (outfit_id, item_id) VALUES (%s, %s)",
-                (outfit_id, item_id),
-            )
-        return {
-            "id": outfit_id,
-            "name": payload.name,
-            "itemIds": payload.item_ids,
-            "createdDate": created_date,
-        }
-
-
-@app.delete("/api/outfits/{outfit_id}")
-def delete_outfit(outfit_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, bool]:
-    with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
-        outfit = fetch_one(connection, "SELECT id FROM outfits WHERE id = %s AND user_id = %s", (outfit_id, user["id"]))
-        if not outfit:
-            raise HTTPException(status_code=404, detail="Outfit not found")
-        execute(connection, "DELETE FROM outfits WHERE id = %s AND user_id = %s", (outfit_id, user["id"]))
-        return {"ok": True}
-
-
-@app.post("/api/chat/messages")
-def create_message(payload: MessageCreate, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
-    with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
-        row = fetch_one(
-            connection,
-            """
-            INSERT INTO chat_messages (user_id, text, sender, created_at)
-            VALUES (%s, %s, %s, %s)
-            RETURNING id, text, sender, created_at
-            """,
-            (user["id"], payload.text, payload.sender, datetime.utcnow()),
-        )
-        return {
-            "id": str(row["id"]),
-            "text": row["text"],
-            "sender": row["sender"],
-            "createdAt": row["created_at"],
-        }
-
 
 if __name__ == "__main__":
     import uvicorn
