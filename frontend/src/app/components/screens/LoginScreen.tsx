@@ -1,6 +1,6 @@
-import axios from "axios";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
+import { api } from "../../api";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 import { hasAuthToken, setAuthSession } from "../../auth";
@@ -9,7 +9,7 @@ export function LoginScreen() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useI18n();
-  const { reloadBootstrap, setProfile } = useAppData();
+  const { reloadBootstrap } = useAppData();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [emailError, setEmailError] = useState("");
@@ -54,32 +54,16 @@ export function LoginScreen() {
       setIsSubmitting(true);
       setSubmitError("");
 
-      const response = await axios.post<{
-        id: number;
-        username: string;
-        email: string;
-        token: string;
-      }>("/api/auth/login", {
+      const response = await api.login({
         email: trimmedEmail,
         password,
       });
 
-      setAuthSession(response.data.token, response.data.email);
-      setProfile((current) => ({
-        ...current,
-        id: response.data.id,
-        username: response.data.username,
-        email: response.data.email,
-      }));
+      setAuthSession(response.token, response.email);
       await reloadBootstrap();
       navigate(redirectTarget, { replace: true });
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        const detail = error.response?.data?.detail;
-        setSubmitError(typeof detail === "string" ? detail : t("loginFailed"));
-      } else {
-        setSubmitError(t("loginFailed"));
-      }
+      setSubmitError(error instanceof Error && error.message ? error.message : t("loginFailed"));
     } finally {
       setIsSubmitting(false);
     }

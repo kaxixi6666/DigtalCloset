@@ -1,18 +1,21 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ArrowLeft, ChevronDown, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import { formatPriceByLanguage } from "../../currency";
+import { ItemFormFields, type ItemFormState } from "../items/ItemFormFields";
 import { useI18n } from "../../i18n";
+
 const saleCurrencies = ["JPY", "RMB", "USD", "EUR", "THB"] as const;
 const scoreOptions = [100, 80, 60, 30, 0] as const;
 
 export function ItemDetailScreen() {
   const navigate = useNavigate();
   const { language, t } = useI18n();
-  const { items, deleteItem, markItemWorn, rateItem, sellItem } = useAppData();
+  const { items, deleteItem, markItemWorn, rateItem, sellItem, updateItem } = useAppData();
   const { id } = useParams();
+  const item = items.find((entry) => entry.id === id);
   const [isSellDialogOpen, setIsSellDialogOpen] = useState(false);
   const [isScoreDialogOpen, setIsScoreDialogOpen] = useState(false);
   const [salePrice, setSalePrice] = useState("");
@@ -20,9 +23,43 @@ export function ItemDetailScreen() {
   const [isSelling, setIsSelling] = useState(false);
   const [selectedScore, setSelectedScore] = useState<number | null>(null);
   const [isScoring, setIsScoring] = useState(false);
-  const item = items.find((entry) => entry.id === id);
+  const [editFormState, setEditFormState] = useState<ItemFormState | null>(null);
+  const [wearCount, setWearCount] = useState("0");
+  const [isUpdating, setIsUpdating] = useState(false);
 
-  if (!item) {
+  useEffect(() => {
+    if (!item) return;
+    const seasons = item.season ? item.season.split("/").map((tag) => tag.trim()).filter(Boolean) : [];
+    setEditFormState({
+      name: item.name,
+      category: item.category,
+      selectedSeasons: seasons,
+      selectedColor: item.color,
+      purchaseDate: item.purchaseDate,
+      price: item.price ? String(item.price) : "",
+      currency: item.currency,
+      previewImage: item.image,
+    });
+    setWearCount(String(item.wearCount ?? 0));
+  }, [item]);
+
+  const activeEditState = editFormState;
+  const parsedSalePrice = Number(salePrice);
+  const parsedEditPrice = Number(activeEditState?.price || 0);
+  const parsedWearCount = Number(wearCount || 0);
+  const canSaveEdit =
+    Boolean(activeEditState) &&
+    Number.isFinite(parsedEditPrice) &&
+    parsedEditPrice >= 0 &&
+    Number.isFinite(parsedWearCount) &&
+    parsedWearCount >= 0;
+
+  const seasons = useMemo(() => {
+    if (!item?.season) return [];
+    return item.season.split("/").map((tag) => tag.trim()).filter(Boolean);
+  }, [item?.season]);
+
+  if (!item || !activeEditState) {
     return (
       <div className="flex min-h-full items-center justify-center bg-[#f7f4ef] p-6">
         <div className="rounded-[24px] bg-white p-8 text-center shadow-[0_12px_30px_rgba(43,37,28,0.06)]">
@@ -35,9 +72,6 @@ export function ItemDetailScreen() {
     );
   }
 
-  const seasons = item.season ? item.season.split("/").map((tag) => tag.trim()) : ["All Season"];
-  const parsedSalePrice = Number(salePrice);
-
   return (
     <div className="min-h-full bg-[#f7f4ef] pb-10">
       <div className="sticky top-0 z-10 flex items-center gap-3 bg-[#f7f4ef]/90 px-4 py-4 backdrop-blur-sm">
@@ -48,36 +82,83 @@ export function ItemDetailScreen() {
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
-        <span className="text-base font-semibold text-stone-900">{t("itemDetailTitle")}</span>
+        <span className="text-base font-semibold text-stone-900">{t("editItemTitle")}</span>
       </div>
 
       <div className="px-4">
         <div className="overflow-hidden rounded-[28px] bg-white shadow-[0_14px_36px_rgba(43,37,28,0.08)]">
           <div className="aspect-[0.9] w-full bg-[#ebe3d8]">
-            <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+            <img src={activeEditState.previewImage || item.image} alt={activeEditState.name || item.name || "Item"} className="h-full w-full object-cover" />
           </div>
         </div>
 
         <div className="mt-5 rounded-[24px] bg-white p-5 shadow-[0_14px_36px_rgba(43,37,28,0.06)]">
-          <h1 className="text-2xl font-semibold tracking-[-0.03em] text-stone-900">{item.name}</h1>
-          <div className="mt-4 grid gap-4 text-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-stone-500">{t("category")}</span>
-              <span className="font-semibold text-stone-900">{item.category}</span>
-            </div>
+          <div className="mb-5">
+            <div className="text-lg font-semibold text-stone-900">{t("editItemTitle")}</div>
+            <p className="mt-2 text-sm text-stone-500">{t("editItemDescription")}</p>
+          </div>
+          <ItemFormFields
+            value={activeEditState}
+            onChange={setEditFormState}
+            wearCount={wearCount}
+            onWearCountChange={setWearCount}
+          />
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => navigate("/closet")}
+              className="rounded-[18px] border border-stone-200 bg-white px-4 py-3.5 text-sm font-semibold text-stone-900"
+            >
+              {t("cancel")}
+            </button>
+            <button
+              type="button"
+              disabled={isUpdating || !canSaveEdit}
+              onClick={async () => {
+                try {
+                  setIsUpdating(true);
+                  await updateItem(item.id, {
+                    name: activeEditState.name.trim(),
+                    category: activeEditState.category,
+                    color: activeEditState.selectedColor,
+                    season: activeEditState.selectedSeasons.join("/"),
+                    purchase_date: activeEditState.purchaseDate,
+                    price: parsedEditPrice,
+                    currency: activeEditState.currency,
+                    image: activeEditState.previewImage,
+                    wear_count: parsedWearCount,
+                  });
+                  toast.success(t("itemUpdateSuccess"));
+                  navigate("/closet", { replace: true });
+                } catch (error) {
+                  console.error("Failed to update item", error);
+                  toast.error(t("itemUpdateError"));
+                } finally {
+                  setIsUpdating(false);
+                }
+              }}
+              className="rounded-[18px] bg-[#a9c8b5] px-4 py-3.5 text-sm font-semibold text-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isUpdating ? t("saving") : t("save")}
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-5 rounded-[24px] bg-white p-5 shadow-[0_14px_36px_rgba(43,37,28,0.06)]">
+          <div className="grid gap-4 text-sm">
             <div className="flex items-start justify-between gap-4">
               <span className="pt-1 text-stone-500">{t("season")}</span>
               <div className="flex flex-wrap justify-end gap-2">
-                {seasons.map((season) => (
-                  <span key={season} className="rounded-full bg-[#f5f0e8] px-3 py-1 text-xs font-medium text-stone-700">
-                    {season === "All Season" ? t("allSeason") : season === "Summer" ? t("summer") : season === "Winter" ? t("winter") : season === "Spring" ? t("spring") : season === "Autumn" || season === "Fall" ? t("autumn") : season}
-                  </span>
-                ))}
+                {seasons.length === 0 ? (
+                  <span className="font-semibold text-stone-900">{t("emptyValue")}</span>
+                ) : (
+                  seasons.map((season) => (
+                    <span key={season} className="rounded-full bg-[#f5f0e8] px-3 py-1 text-xs font-medium text-stone-700">
+                      {season === "Summer" ? t("summer") : season === "Winter" ? t("winter") : season === "Spring" ? t("spring") : season === "Autumn" || season === "Fall" ? t("autumn") : season}
+                    </span>
+                  ))
+                )}
               </div>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-stone-500">{t("purchaseDate")}</span>
-              <span className="font-semibold text-stone-900">{item.purchaseDate}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-stone-500">{t("price")}</span>
@@ -99,6 +180,7 @@ export function ItemDetailScreen() {
             type="button"
             onClick={async () => {
               await markItemWorn(item.id);
+              setWearCount(String(item.wearCount + 1));
               toast.success(t("wornCountIncreased"));
             }}
             className="w-full rounded-[18px] bg-[#a9c8b5] px-4 py-4 text-sm font-semibold text-stone-900 shadow-[0_12px_24px_rgba(89,125,104,0.22)]"

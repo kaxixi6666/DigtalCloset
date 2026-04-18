@@ -41,7 +41,7 @@ const getItemTags = (item: ClosetItem) => {
 };
 
 const getOutfitPreviewItems = (outfit: Outfit, items: ClosetItem[]) => {
-  return outfit.itemIds.map((id) => items.find((item) => item.id === id)).filter(Boolean) as ClosetItem[];
+  return (outfit.itemIds ?? []).map((id) => items.find((item) => item.id === id)).filter(Boolean) as ClosetItem[];
 };
 
 export function ClosetScreen() {
@@ -137,32 +137,37 @@ export function ClosetScreen() {
 
       <div className="mt-5 grid grid-cols-2 gap-3">
         {showingSets
-          ? outfitCards.map((outfit) => (
-              <button
-                key={outfit.id}
-                type="button"
-                onClick={() => setOutfitPendingDelete(outfit)}
-                className="overflow-hidden rounded-[22px] bg-white text-left shadow-[0_12px_30px_rgba(43,37,28,0.06)] transition active:scale-[0.98]"
-              >
-                <div className="grid aspect-[0.88] grid-cols-2 grid-rows-2 gap-1 bg-[#ebe3d8] p-1">
-                  {outfit.previewItems.slice(0, 4).map((item) => (
-                    <img key={item.id} src={item.image} alt={item.name} className="h-full w-full rounded-[14px] object-cover" />
-                  ))}
-                  {Array.from({ length: Math.max(0, 4 - outfit.previewItems.slice(0, 4).length) }).map((_, index) => (
-                    <div key={index} className="rounded-[14px] bg-[#f2ece4]" />
-                  ))}
-                </div>
-                <div className="space-y-3 p-3">
-                  <div className="inline-flex rounded-full bg-[#dce7f2] px-3 py-1 text-xs font-semibold text-stone-800">
-                    {t("filterSets")}
+          ? outfitCards.map((outfit) => {
+              const previewItems = outfit.previewItems ?? [];
+              const visiblePreviewItems = previewItems.slice(0, 4);
+
+              return (
+                <button
+                  key={outfit.id}
+                  type="button"
+                  onClick={() => setOutfitPendingDelete(outfit)}
+                  className="overflow-hidden rounded-[22px] bg-white text-left shadow-[0_12px_30px_rgba(43,37,28,0.06)] transition active:scale-[0.98]"
+                >
+                  <div className="grid aspect-[0.88] grid-cols-2 grid-rows-2 gap-1 bg-[#ebe3d8] p-1">
+                    {visiblePreviewItems.map((item) => (
+                      <img key={item.id} src={item.image} alt={item.name} className="h-full w-full rounded-[14px] object-cover" />
+                    ))}
+                    {Array.from({ length: Math.max(0, 4 - visiblePreviewItems.length) }).map((_, index) => (
+                      <div key={index} className="rounded-[14px] bg-[#f2ece4]" />
+                    ))}
                   </div>
-                  <div>
-                    <div className="text-sm font-semibold text-stone-900">{outfit.name}</div>
-                    <div className="mt-1 text-xs text-stone-500">{outfit.createdDate}</div>
+                  <div className="space-y-3 p-3">
+                    <div className="inline-flex rounded-full bg-[#dce7f2] px-3 py-1 text-xs font-semibold text-stone-800">
+                      {t("filterSets")}
+                    </div>
+                    <div>
+                      <div className="text-sm font-semibold text-stone-900">{outfit.name}</div>
+                      <div className="mt-1 text-xs text-stone-500">{outfit.createdDate}</div>
+                    </div>
                   </div>
-                </div>
-              </button>
-            ))
+                </button>
+              );
+            })
           : filteredItems.map((item) => (
               <button
                 key={item.id}

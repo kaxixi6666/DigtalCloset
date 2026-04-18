@@ -23,6 +23,7 @@ jobs:
       DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
       DEPLOY_PATH: ${{ vars.DEPLOY_PATH || 'digitalcloset' }}
       TAILSCALE_TAGS: ${{ vars.TAILSCALE_TAGS || 'tag:ci' }}
+      APP_DOMAIN: ${{ vars.APP_DOMAIN || '' }}
 
     steps:
       - name: Check out repository
@@ -61,7 +62,9 @@ jobs:
           ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "
             mkdir -p ~/$DEPLOY_PATH &&
             cd ~/$DEPLOY_PATH &&
+            APP_DOMAIN='$APP_DOMAIN' \
             docker compose down --remove-orphans ||
             true &&
+            APP_DOMAIN='$APP_DOMAIN' \
             docker compose up -d --build
           "

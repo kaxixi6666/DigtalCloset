@@ -11,7 +11,7 @@ import type { BootstrapResponse, ChatMessage, ClosetItem, MarketplaceItem, Outfi
 
 type AppDataContextValue = BootstrapResponse & {
   isLoading: boolean;
-  reloadBootstrap: () => Promise<void>;
+  reloadBootstrap: () => Promise<BootstrapResponse>;
   createItem: (payload: {
     name: string;
     category: string;
@@ -22,6 +22,17 @@ type AppDataContextValue = BootstrapResponse & {
     currency: string;
     image?: string | null;
   }) => Promise<ClosetItem>;
+  updateItem: (itemId: string, payload: {
+    name: string;
+    category: string;
+    color: string;
+    season: string;
+    purchase_date: string;
+    price: number;
+    currency: string;
+    image?: string | null;
+    wear_count?: number;
+  }) => Promise<ClosetItem>;
   deleteItem: (itemId: string) => Promise<void>;
   markItemWorn: (itemId: string) => Promise<ClosetItem>;
   rateItem: (itemId: string, score: number) => Promise<ClosetItem>;
@@ -31,6 +42,7 @@ type AppDataContextValue = BootstrapResponse & {
   deleteOutfit: (outfitId: string) => Promise<void>;
   sendMessage: (text: string) => Promise<ChatMessage>;
   updateLanguagePreference: (language: SupportedLanguage) => Promise<void>;
+  updateProfileAvatar: (avatarUrl: string | null) => Promise<void>;
   setProfile: (profile: Profile | ((current: Profile) => Profile)) => void;
 };
 
@@ -45,6 +57,7 @@ const emptyState: BootstrapResponse = {
     id: 1,
     username: "Maya Chen",
     email: "maya@example.com",
+    avatarUrl: null,
     totalItems: 0,
     listings: 0,
     favorites: 0,
@@ -73,6 +86,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     const data = await api.bootstrap();
     setState(data);
     setIsLoading(false);
+    return data;
   }
 
   useEffect(() => {
@@ -93,7 +107,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       ...state,
       isLoading,
       async reloadBootstrap() {
-        await loadBootstrap();
+        return loadBootstrap();
       },
       async createItem(payload) {
         const item = await api.createItem(payload);
@@ -102,6 +116,29 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           return { ...next, profile: recomputeProfile(next) };
         });
         return item;
+      },
+      async updateItem(itemId, payload) {
+        const updated = await api.updateItem(itemId, payload);
+        setState((current) => {
+          const next = {
+            ...current,
+            items: current.items.map((item) => (item.id === itemId ? updated : item)),
+            marketplaceItems: current.marketplaceItems.map((item) =>
+              item.itemId === itemId
+                ? {
+                    ...item,
+                    name: updated.name,
+                    category: updated.category,
+                    color: updated.color,
+                    image: updated.image,
+                    season: updated.season,
+                  }
+                : item,
+            ),
+          };
+          return { ...next, profile: recomputeProfile(next) };
+        });
+        return updated;
       },
       async deleteItem(itemId) {
         await api.deleteItem(itemId);
@@ -176,6 +213,18 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       async updateLanguagePreference(language) {
         await api.updateLanguage(language);
         setState((current) => ({ ...current, settings: { language } }));
+      },
+      async updateProfileAvatar(avatarUrl) {
+        const updated = await api.updateProfileAvatar({ avatarUrl });
+        setState((current) => ({
+          ...current,
+          profile: {
+            ...current.profile,
+            username: updated.username,
+            email: updated.email,
+            avatarUrl: updated.avatarUrl ?? null,
+          },
+        }));
       },
       setProfile(profile) {
         setState((current) => ({

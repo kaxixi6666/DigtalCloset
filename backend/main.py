@@ -39,6 +39,10 @@ class ItemCreate(BaseModel):
     image: str | None = None
 
 
+class ItemUpdate(ItemCreate):
+    wear_count: int | None = None
+
+
 class OutfitCreate(BaseModel):
     name: str
     item_ids: list[str]
@@ -55,6 +59,11 @@ class MarketplaceMessageCreate(BaseModel):
 
 class LanguageUpdate(BaseModel):
     language: str
+
+
+class ProfileAvatarUpdate(BaseModel):
+    avatar_url: str | None = None
+    avatarUrl: str | None = None
 
 
 class ItemSellPayload(BaseModel):
@@ -146,7 +155,7 @@ def parse_listing(row: dict[str, Any]) -> dict[str, Any]:
         "condition": row["condition_label"],
         "distance": row["distance_label"],
         "season": row["season"],
-        "isFavorite": to_bool(row["is_favorite"]),
+        "isFavorite": to_bool(row.get("viewer_is_favorite", row["is_favorite"])),
         "isNearby": to_bool(row["is_nearby"]),
     }
 
@@ -164,10 +173,10 @@ def parse_marketplace_message(row: dict[str, Any]) -> dict[str, Any]:
 
 def resolve_user(connection: Connection[Any], email: str | None) -> dict[str, Any] | None:
     if email:
-        user = fetch_one(connection, "SELECT id, username, email FROM users WHERE email = %s", (email,))
+        user = fetch_one(connection, "SELECT id, username, email, avatar_url FROM users WHERE email = %s", (email,))
         if user:
             return user
-    return fetch_one(connection, "SELECT id, username, email FROM users ORDER BY id LIMIT 1")
+    return fetch_one(connection, "SELECT id, username, email, avatar_url FROM users ORDER BY id LIMIT 1")
 
 
 def require_user(connection: Connection[Any], email: str | None) -> dict[str, Any]:
@@ -188,7 +197,17 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
     ]
     listings = [
         parse_listing(row)
-        for row in fetch_all(connection, "SELECT * FROM marketplace_listings ORDER BY created_at DESC")
+        for row in fetch_all(
+            connection,
+            """
+            SELECT l.*, (mf.user_id IS NOT NULL) AS viewer_is_favorite
+            FROM marketplace_listings l
+            LEFT JOIN marketplace_favorites mf
+                ON mf.listing_id = l.id AND mf.user_id = %s
+            ORDER BY l.created_at DESC
+            """,
+            (user["id"],),
+        )
     ]
     outfits: list[dict[str, Any]] = []
     for outfit in fetch_all(
@@ -227,6 +246,11 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
     ]
     settings = fetch_one(connection, "SELECT language FROM settings WHERE id = %s", (user["id"],))
     listing_count = scalar(connection, "SELECT COUNT(*) FROM marketplace_listings WHERE user_id = %s", (user["id"],))
+    marketplace_favorite_count = scalar(
+        connection,
+        "SELECT COUNT(*) FROM marketplace_favorites WHERE user_id = %s",
+        (user["id"],),
+    )
 
     return {
         "items": items,
@@ -237,10 +261,10 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
             "id": user["id"],
             "username": user["username"],
             "email": user["email"],
+            "avatarUrl": user.get("avatar_url"),
             "totalItems": len(items),
             "listings": listing_count or 0,
-            "favorites": len([item for item in items if item["isFavorite"]])
-            + len([item for item in listings if item["isFavorite"] and item.get("ownerUserId") == user["id"]]),
+            "favorites": len([item for item in items if item["isFavorite"]]) + (marketplace_favorite_count or 0),
         },
         "settings": {
             "language": settings["language"] if settings else "en",
@@ -257,7 +281,8 @@ def init_db() -> None:
                 id SERIAL PRIMARY KEY,
                 username TEXT NOT NULL,
                 email TEXT NOT NULL UNIQUE,
-                password TEXT NOT NULL
+                password TEXT NOT NULL,
+                avatar_url TEXT
             )
             """,
         )
@@ -313,6 +338,18 @@ def init_db() -> None:
                 is_favorite BOOLEAN NOT NULL DEFAULT FALSE,
                 is_nearby BOOLEAN NOT NULL DEFAULT FALSE,
                 created_at TIMESTAMP NOT NULL
+            )
+            """,
+        )
+        execute(
+            connection,
+            """
+            CREATE TABLE IF NOT EXISTS marketplace_favorites (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+                listing_id TEXT NOT NULL REFERENCES marketplace_listings (id) ON DELETE CASCADE,
+                created_at TIMESTAMP NOT NULL,
+                UNIQUE (user_id, listing_id)
             )
             """,
         )
@@ -377,6 +414,7 @@ def init_db() -> None:
         execute(connection, "ALTER TABLE outfits ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
         execute(connection, "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
         execute(connection, "ALTER TABLE closet_items ADD COLUMN IF NOT EXISTS score INTEGER")
+        execute(connection, "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT")
 
         if scalar(connection, "SELECT COUNT(*) FROM settings") == 0:
             execute(
@@ -601,6 +639,77 @@ def create_item(payload: ItemCreate, x_closet_user_email: str | None = Header(de
         return parse_item(row)
 
 
+@app.put("/api/items/{item_id}")
+def update_item(
+    item_id: str,
+    payload: ItemUpdate,
+    x_closet_user_email: str | None = Header(default=None),
+) -> dict[str, Any]:
+    with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
+        current = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user["id"]))
+        if not current:
+            raise HTTPException(status_code=404, detail="Item not found")
+
+        if payload.wear_count is not None and payload.wear_count < 0:
+            raise HTTPException(status_code=400, detail="Wear count must be zero or greater")
+
+        next_image = payload.image or current["image"]
+        next_wear_count = payload.wear_count if payload.wear_count is not None else current["wear_count"]
+        execute(
+            connection,
+            """
+            UPDATE closet_items
+            SET name = %s,
+                category = %s,
+                color = %s,
+                image = %s,
+                price = %s,
+                currency = %s,
+                season = %s,
+                purchase_date = %s,
+                wear_count = %s
+            WHERE id = %s AND user_id = %s
+            """,
+            (
+                payload.name,
+                payload.category,
+                payload.color,
+                next_image,
+                payload.price,
+                payload.currency,
+                payload.season,
+                payload.purchase_date,
+                next_wear_count,
+                item_id,
+                user["id"],
+            ),
+        )
+        execute(
+            connection,
+            """
+            UPDATE marketplace_listings
+            SET name = %s,
+                category = %s,
+                color = %s,
+                image = %s,
+                season = %s
+            WHERE item_id = %s AND user_id = %s
+            """,
+            (
+                payload.name,
+                payload.category,
+                payload.color,
+                next_image,
+                payload.season,
+                item_id,
+                user["id"],
+            ),
+        )
+        row = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user["id"]))
+        return parse_item(row)
+
+
 @app.delete("/api/items/{item_id}")
 def delete_item(item_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, bool]:
     with get_db() as connection:
@@ -708,41 +817,66 @@ def sell_item(
 
 
 @app.post("/api/marketplace/{listing_id}/favorite")
-def toggle_marketplace_favorite(listing_id: str) -> dict[str, Any]:
+def toggle_marketplace_favorite(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
     with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
         listing = fetch_one(
             connection,
-            "SELECT is_favorite FROM marketplace_listings WHERE id = %s",
+            "SELECT id FROM marketplace_listings WHERE id = %s",
             (listing_id,),
         )
         if not listing:
             raise HTTPException(status_code=404, detail="Listing not found")
-        next_value = not to_bool(listing["is_favorite"])
-        execute(
+        favorite = fetch_one(
             connection,
-            "UPDATE marketplace_listings SET is_favorite = %s WHERE id = %s",
-            (next_value, listing_id),
+            "SELECT id FROM marketplace_favorites WHERE user_id = %s AND listing_id = %s",
+            (user["id"], listing_id),
         )
-        row = fetch_one(connection, "SELECT * FROM marketplace_listings WHERE id = %s", (listing_id,))
+        if favorite:
+            execute(
+                connection,
+                "DELETE FROM marketplace_favorites WHERE user_id = %s AND listing_id = %s",
+                (user["id"], listing_id),
+            )
+        else:
+            execute(
+                connection,
+                "INSERT INTO marketplace_favorites (user_id, listing_id, created_at) VALUES (%s, %s, %s)",
+                (user["id"], listing_id, datetime.utcnow()),
+            )
+        row = fetch_one(
+            connection,
+            """
+            SELECT l.*, (mf.user_id IS NOT NULL) AS viewer_is_favorite
+            FROM marketplace_listings l
+            LEFT JOIN marketplace_favorites mf
+                ON mf.listing_id = l.id AND mf.user_id = %s
+            WHERE l.id = %s
+            """,
+            (user["id"], listing_id),
+        )
         return parse_listing(row)
 
 
 @app.get("/api/marketplace/{listing_id}")
 def get_marketplace_listing(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
     with get_db() as connection:
-        require_user(connection, x_closet_user_email)
+        user = require_user(connection, x_closet_user_email)
         row = fetch_one(
             connection,
             """
             SELECT
                 l.*,
+                (mf.user_id IS NOT NULL) AS viewer_is_favorite,
                 COALESCE(i.purchase_date, '') AS purchase_date,
                 COALESCE(i.wear_count, 0) AS wear_count
             FROM marketplace_listings l
             LEFT JOIN closet_items i ON i.id = l.item_id
+            LEFT JOIN marketplace_favorites mf
+                ON mf.listing_id = l.id AND mf.user_id = %s
             WHERE l.id = %s
             """,
-            (listing_id,),
+            (user["id"], listing_id),
         )
         if not row:
             raise HTTPException(status_code=404, detail="Listing not found")
@@ -880,12 +1014,39 @@ def update_language(payload: LanguageUpdate, x_closet_user_email: str | None = H
         return {"language": payload.language}
 
 
+@app.put("/api/profile/avatar")
+def update_profile_avatar(
+    payload: ProfileAvatarUpdate,
+    x_closet_user_email: str | None = Header(default=None),
+) -> dict[str, Any]:
+    avatar_url = payload.avatarUrl if payload.avatarUrl is not None else payload.avatar_url
+    if avatar_url is not None and not avatar_url.strip():
+        avatar_url = None
+
+    with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
+        execute(
+            connection,
+            "UPDATE users SET avatar_url = %s WHERE id = %s",
+            (avatar_url, user["id"]),
+        )
+        updated = fetch_one(connection, "SELECT id, username, email, avatar_url FROM users WHERE id = %s", (user["id"],))
+        if not updated:
+            raise HTTPException(status_code=404, detail="User not found")
+        return {
+            "id": updated["id"],
+            "username": updated["username"],
+            "email": updated["email"],
+            "avatarUrl": updated.get("avatar_url"),
+        }
+
+
 @app.post("/api/auth/login")
 def login(payload: AuthPayload) -> dict[str, Any]:
     with get_db() as connection:
         user = fetch_one(
             connection,
-            "SELECT id, username, email FROM users WHERE email = %s AND password = %s",
+            "SELECT id, username, email, avatar_url FROM users WHERE email = %s AND password = %s",
             (payload.email, payload.password),
         )
         if not user:
@@ -894,6 +1055,7 @@ def login(payload: AuthPayload) -> dict[str, Any]:
             "id": user["id"],
             "username": user["username"],
             "email": user["email"],
+            "avatarUrl": user.get("avatar_url"),
             "token": uuid4().hex,
         }
 
@@ -910,12 +1072,12 @@ def register(payload: AuthPayload) -> dict[str, Any]:
             """
             INSERT INTO users (username, email, password)
             VALUES (%s, %s, %s)
-            RETURNING id, username, email
+            RETURNING id, username, email, avatar_url
             """,
             (username, payload.email, payload.password),
         )
         execute(connection, "INSERT INTO settings (id, language) VALUES (%s, %s)", (user["id"], "en"))
-        return {"id": user["id"], "username": user["username"], "email": user["email"]}
+        return {"id": user["id"], "username": user["username"], "email": user["email"], "avatarUrl": user.get("avatar_url")}
 
 
 if __name__ == "__main__":

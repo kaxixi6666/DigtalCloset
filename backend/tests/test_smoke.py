@@ -1,0 +1,699 @@
+from __future__ import annotations
+
+import importlib.util
+import sys
+import types
+import unittest
+from contextlib import contextmanager
+from pathlib import Path
+from unittest.mock import patch
+
+fake_psycopg = types.ModuleType("psycopg")
+fake_psycopg.Connection = object
+fake_psycopg.connect = lambda *args, **kwargs: None
+sys.modules.setdefault("psycopg", fake_psycopg)
+
+fake_psycopg_rows = types.ModuleType("psycopg.rows")
+fake_psycopg_rows.dict_row = object()
+sys.modules.setdefault("psycopg.rows", fake_psycopg_rows)
+
+if importlib.util.find_spec("fastapi") is None:
+    fake_fastapi = types.ModuleType("fastapi")
+
+    class FakeHTTPException(Exception):
+        def __init__(self, status_code: int, detail: str):
+            super().__init__(detail)
+            self.status_code = status_code
+            self.detail = detail
+
+    class FakeFastAPI:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def add_middleware(self, *args, **kwargs):
+            pass
+
+        def on_event(self, *_args, **_kwargs):
+            return lambda function: function
+
+        def get(self, *_args, **_kwargs):
+            return lambda function: function
+
+        def post(self, *_args, **_kwargs):
+            return lambda function: function
+
+        def put(self, *_args, **_kwargs):
+            return lambda function: function
+
+        def delete(self, *_args, **_kwargs):
+            return lambda function: function
+
+    fake_fastapi.FastAPI = FakeFastAPI
+    fake_fastapi.Header = lambda default=None: default
+    fake_fastapi.HTTPException = FakeHTTPException
+    sys.modules.setdefault("fastapi", fake_fastapi)
+
+    fake_fastapi_middleware = types.ModuleType("fastapi.middleware")
+    sys.modules.setdefault("fastapi.middleware", fake_fastapi_middleware)
+
+    fake_fastapi_cors = types.ModuleType("fastapi.middleware.cors")
+    fake_fastapi_cors.CORSMiddleware = object
+    sys.modules.setdefault("fastapi.middleware.cors", fake_fastapi_cors)
+
+BACKEND_MAIN_PATH = Path(__file__).resolve().parents[1] / "main.py"
+spec = importlib.util.spec_from_file_location("backend_main", BACKEND_MAIN_PATH)
+backend_main = importlib.util.module_from_spec(spec)
+assert spec and spec.loader
+sys.modules["backend_main"] = backend_main
+spec.loader.exec_module(backend_main)
+
+
+class FakeDB:
+    def __init__(self) -> None:
+        self.users_by_email = {
+            "maya@example.com": {
+                "id": 1,
+                "username": "Maya Chen",
+                "email": "maya@example.com",
+                "password": "password123",
+                "avatar_url": None,
+            },
+            "alex@example.com": {
+                "id": 2,
+                "username": "Alex",
+                "email": "alex@example.com",
+                "password": "password123",
+                "avatar_url": None,
+            }
+        }
+        self.items_by_id = {
+            "seed1": {
+                "id": "seed1",
+                "user_id": 1,
+                "name": "Seed Cardigan",
+                "category": "Tops",
+                "color": "Beige",
+                "brand": "Uniqlo",
+                "image": "https://example.com/seed.jpg",
+                "price": 48.0,
+                "currency": "USD",
+                "is_favorite": False,
+                "season": "Winter",
+                "purchase_date": "2026-01-10",
+                "wear_count": 2,
+                "score": None,
+                "created_at": "2026-01-10T10:00:00",
+            }
+        }
+        self.marketplace_by_id: dict[str, dict[str, object]] = {}
+        self.marketplace_favorites: set[tuple[int, str]] = set()
+        self.outfits_by_id: dict[str, dict[str, object]] = {}
+        self.settings_by_user_id = {1: "en"}
+
+
+class BackendSmokeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.db = FakeDB()
+        self.uuid_values = iter(
+            [
+                "newitem01deadbeef",
+                "listing01deadbeef",
+                "token01deadbeef",
+            ]
+        )
+        self.patches = self._build_patches()
+        self.patches.start()
+        self.addCleanup(self.patches.stop)
+
+    def _build_patches(self):
+        @contextmanager
+        def fake_get_db():
+            yield self.db
+
+        def fake_require_user(_connection, email):
+            user = self.db.users_by_email.get(email or "maya@example.com")
+            if not user:
+                raise backend_main.HTTPException(status_code=401, detail="User not found")
+            return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+
+        def fake_fetch_bootstrap(_connection, user):
+            user_id = user["id"]
+            items = [
+                backend_main.parse_item(item)
+                for item in self.db.items_by_id.values()
+                if item["user_id"] == user_id
+            ]
+            listings = [
+                backend_main.parse_listing(
+                    {
+                        **listing,
+                        "viewer_is_favorite": (user_id, str(listing["id"])) in self.db.marketplace_favorites,
+                    }
+                )
+                for listing in self.db.marketplace_by_id.values()
+            ]
+            outfits = [
+                {
+                    "id": outfit["id"],
+                    "name": outfit["name"],
+                    "itemIds": list(outfit["item_ids"]),
+                    "createdDate": outfit["created_date"],
+                }
+                for outfit in self.db.outfits_by_id.values()
+                if outfit["user_id"] == user_id
+            ]
+            return {
+                "items": items,
+                "marketplaceItems": listings,
+                "outfits": outfits,
+                "messages": [],
+                "profile": {
+                    "id": user["id"],
+                    "username": user["username"],
+                    "email": user["email"],
+                    "avatarUrl": user.get("avatar_url"),
+                    "totalItems": len(items),
+                    "listings": len([listing for listing in listings if listing["ownerUserId"] == user["id"]]),
+                    "favorites": len([item for item in items if item["isFavorite"]])
+                    + len([favorite for favorite in self.db.marketplace_favorites if favorite[0] == user_id]),
+                },
+                "settings": {"language": self.db.settings_by_user_id.get(user_id, "en")},
+            }
+
+        def fake_fetch_one(_connection, query, params=()):
+            normalized = " ".join(query.lower().split())
+
+            if "select id, username, email" in normalized and "from users where email = %s and password = %s" in normalized:
+                email, password = params
+                user = self.db.users_by_email.get(email)
+                if user and user["password"] == password:
+                    return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+                return None
+
+            if "select id from users where email = %s" in normalized:
+                email = params[0]
+                user = self.db.users_by_email.get(email)
+                return None if not user else {"id": user["id"]}
+
+            if "insert into users" in normalized and "returning id, username, email" in normalized:
+                username, email, password = params
+                next_id = max([user["id"] for user in self.db.users_by_email.values()], default=0) + 1
+                user = {"id": next_id, "username": username, "email": email, "password": password, "avatar_url": None}
+                self.db.users_by_email[email] = user
+                return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+
+            if "select id, username, email, avatar_url from users where id = %s" in normalized:
+                user_id = params[0]
+                for user in self.db.users_by_email.values():
+                    if user["id"] == user_id:
+                        return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+                return None
+
+            if "select * from closet_items where id = %s and user_id = %s" in normalized:
+                item_id, user_id = params
+                item = self.db.items_by_id.get(item_id)
+                return item if item and item["user_id"] == user_id else None
+
+            if "select * from closet_items where id = %s" in normalized:
+                return self.db.items_by_id.get(params[0])
+
+            if "select * from marketplace_listings where item_id = %s" in normalized:
+                item_id = params[0]
+                for listing in self.db.marketplace_by_id.values():
+                    if listing["item_id"] == item_id:
+                        return listing
+                return None
+
+            if "select * from marketplace_listings where id = %s" in normalized:
+                return self.db.marketplace_by_id.get(params[0])
+
+            if "select id from marketplace_listings where id = %s" in normalized:
+                listing = self.db.marketplace_by_id.get(params[0])
+                return {"id": params[0]} if listing else None
+
+            if "select id from marketplace_favorites where user_id = %s and listing_id = %s" in normalized:
+                user_id, listing_id = params
+                return {"id": 1} if (user_id, listing_id) in self.db.marketplace_favorites else None
+
+            if "select l.*, (mf.user_id is not null) as viewer_is_favorite" in normalized:
+                user_id, listing_id = params
+                listing = self.db.marketplace_by_id.get(listing_id)
+                if not listing:
+                    return None
+                return {
+                    **listing,
+                    "viewer_is_favorite": (user_id, listing_id) in self.db.marketplace_favorites,
+                    "purchase_date": "",
+                    "wear_count": 0,
+                }
+
+            if "select id from outfits where id = %s and user_id = %s" in normalized:
+                outfit_id, user_id = params
+                outfit = self.db.outfits_by_id.get(outfit_id)
+                return {"id": outfit_id} if outfit and outfit["user_id"] == user_id else None
+
+            return None
+
+        def fake_execute(_connection, query, params=()):
+            normalized = " ".join(query.lower().split())
+
+            if "insert into closet_items" in normalized:
+                (
+                    item_id,
+                    user_id,
+                    name,
+                    category,
+                    color,
+                    brand,
+                    image,
+                    price,
+                    currency,
+                    season,
+                    purchase_date,
+                    created_at,
+                ) = params
+                self.db.items_by_id[item_id] = {
+                    "id": item_id,
+                    "user_id": user_id,
+                    "name": name,
+                    "category": category,
+                    "color": color,
+                    "brand": brand,
+                    "image": image,
+                    "price": price,
+                    "currency": currency,
+                    "is_favorite": False,
+                    "season": season,
+                    "purchase_date": purchase_date,
+                    "wear_count": 0,
+                    "score": None,
+                    "created_at": created_at,
+                }
+                return
+
+            if "update closet_items set name = %s," in normalized:
+                (
+                    name,
+                    category,
+                    color,
+                    image,
+                    price,
+                    currency,
+                    season,
+                    purchase_date,
+                    wear_count,
+                    item_id,
+                    user_id,
+                ) = params
+                item = self.db.items_by_id.get(item_id)
+                if item and item["user_id"] == user_id:
+                    item.update(
+                        {
+                            "name": name,
+                            "category": category,
+                            "color": color,
+                            "image": image,
+                            "price": price,
+                            "currency": currency,
+                            "season": season,
+                            "purchase_date": purchase_date,
+                            "wear_count": wear_count,
+                        }
+                    )
+                return
+
+            if "update marketplace_listings set name = %s," in normalized:
+                name, category, color, image, season, item_id, user_id = params
+                for listing in self.db.marketplace_by_id.values():
+                    if listing["item_id"] == item_id and listing["user_id"] == user_id:
+                        listing.update(
+                            {
+                                "name": name,
+                                "category": category,
+                                "color": color,
+                                "image": image,
+                                "season": season,
+                            }
+                        )
+                return
+
+            if "update closet_items set wear_count = wear_count + 1" in normalized:
+                item_id, user_id = params
+                item = self.db.items_by_id.get(item_id)
+                if item and item["user_id"] == user_id:
+                    item["wear_count"] += 1
+                return
+
+            if "insert into marketplace_listings" in normalized:
+                (
+                    listing_id,
+                    user_id,
+                    item_id,
+                    name,
+                    category,
+                    color,
+                    brand,
+                    image,
+                    price,
+                    currency,
+                    seller,
+                    condition_label,
+                    distance_label,
+                    season,
+                    created_at,
+                ) = params
+                self.db.marketplace_by_id[listing_id] = {
+                    "id": listing_id,
+                    "user_id": user_id,
+                    "item_id": item_id,
+                    "name": name,
+                    "category": category,
+                    "color": color,
+                    "brand": brand,
+                    "image": image,
+                    "price": price,
+                    "currency": currency,
+                    "seller": seller,
+                    "condition_label": condition_label,
+                    "distance_label": distance_label,
+                    "season": season,
+                    "is_favorite": False,
+                    "is_nearby": True,
+                    "created_at": created_at,
+                }
+                return
+
+            if "insert into outfits" in normalized:
+                outfit_id, user_id, name, created_date, created_at = params
+                self.db.outfits_by_id[outfit_id] = {
+                    "id": outfit_id,
+                    "user_id": user_id,
+                    "name": name,
+                    "created_date": created_date,
+                    "created_at": created_at,
+                    "item_ids": [],
+                }
+                return
+
+            if "insert into outfit_items" in normalized:
+                outfit_id, item_id = params
+                self.db.outfits_by_id[outfit_id]["item_ids"].append(item_id)
+                return
+
+            if "delete from outfits where id = %s and user_id = %s" in normalized:
+                outfit_id, user_id = params
+                outfit = self.db.outfits_by_id.get(outfit_id)
+                if outfit and outfit["user_id"] == user_id:
+                    del self.db.outfits_by_id[outfit_id]
+                return
+
+            if "delete from closet_items where id = %s and user_id = %s" in normalized:
+                item_id, user_id = params
+                item = self.db.items_by_id.get(item_id)
+                if item and item["user_id"] == user_id:
+                    del self.db.items_by_id[item_id]
+                return
+
+            if "delete from marketplace_listings where item_id = %s" in normalized:
+                item_id = params[0]
+                listing_ids = [
+                    listing_id
+                    for listing_id, listing in self.db.marketplace_by_id.items()
+                    if listing["item_id"] == item_id
+                ]
+                for listing_id in listing_ids:
+                    del self.db.marketplace_by_id[listing_id]
+                    self.db.marketplace_favorites = {
+                        favorite for favorite in self.db.marketplace_favorites if favorite[1] != listing_id
+                    }
+                return
+
+            if "insert into marketplace_favorites" in normalized:
+                user_id, listing_id, _created_at = params
+                self.db.marketplace_favorites.add((user_id, listing_id))
+                return
+
+            if "delete from marketplace_favorites where user_id = %s and listing_id = %s" in normalized:
+                user_id, listing_id = params
+                self.db.marketplace_favorites.discard((user_id, listing_id))
+                return
+
+            if "delete from outfit_items where item_id = %s" in normalized:
+                item_id = params[0]
+                for outfit in self.db.outfits_by_id.values():
+                    outfit["item_ids"] = [existing for existing in outfit["item_ids"] if existing != item_id]
+                return
+
+            if "insert into settings" in normalized:
+                user_id, language = params
+                self.db.settings_by_user_id[user_id] = language
+                return
+
+            if "update settings set language = %s where id = %s" in normalized:
+                language, user_id = params
+                self.db.settings_by_user_id[user_id] = language
+
+            if "update users set avatar_url = %s where id = %s" in normalized:
+                avatar_url, user_id = params
+                for user in self.db.users_by_email.values():
+                    if user["id"] == user_id:
+                        user["avatar_url"] = avatar_url
+                        break
+                return
+
+        def fake_uuid4():
+            class FakeUUID:
+                def __init__(self, value):
+                    self.hex = value
+
+            return FakeUUID(next(self.uuid_values))
+
+        return patch.multiple(
+            backend_main,
+            init_db=lambda: None,
+            get_db=fake_get_db,
+            require_user=fake_require_user,
+            fetch_bootstrap=fake_fetch_bootstrap,
+            fetch_one=fake_fetch_one,
+            execute=fake_execute,
+            uuid4=fake_uuid4,
+        )
+
+    def test_flow_a_add_item_save_then_visible_in_clothing_list(self):
+        with self.subTest("happy path"):
+            created_item = backend_main.create_item(
+                backend_main.ItemCreate(
+                    name="Smoke Test Coat",
+                    category="Outerwear",
+                    color="Brown",
+                    season="Winter",
+                    purchase_date="2026-04-02",
+                    price=100,
+                    currency="RMB",
+                    image="data:image/jpeg;base64,smoke",
+                ),
+                "maya@example.com",
+            )
+            payload = backend_main.get_bootstrap("maya@example.com")
+            self.assertTrue(any(item["id"] == created_item["id"] for item in payload["items"]))
+
+        with self.subTest("invalid input"):
+            with self.assertRaises(Exception):
+                backend_main.ItemCreate(
+                    category="Outerwear",
+                    color="Brown",
+                    season="Winter",
+                    purchase_date="2026-04-02",
+                    price=100,
+                    currency="RMB",
+                    image="data:image/jpeg;base64,smoke",
+                )
+
+    def test_flow_b_edit_item_save_then_persists_after_reload(self):
+        with self.subTest("happy path regression"):
+            updated_item = backend_main.update_item(
+                "seed1",
+                backend_main.ItemUpdate(
+                    name="Updated Cardigan",
+                    category="Outerwear",
+                    color="Gray",
+                    season="Winter/Spring",
+                    purchase_date="2026-02-14",
+                    price=88,
+                    currency="EUR",
+                    image="https://example.com/updated.jpg",
+                ),
+                "maya@example.com",
+            )
+            self.assertEqual(updated_item["name"], "Updated Cardigan")
+            self.assertEqual(updated_item["price"], 88)
+            self.assertEqual(updated_item["currency"], "EUR")
+
+            payload = backend_main.get_bootstrap("maya@example.com")
+            refreshed = next(item for item in payload["items"] if item["id"] == "seed1")
+            self.assertEqual(refreshed["name"], "Updated Cardigan")
+            self.assertEqual(refreshed["purchaseDate"], "2026-02-14")
+            self.assertEqual(refreshed["category"], "Outerwear")
+
+        with self.subTest("invalid input regression"):
+            with self.assertRaises(backend_main.HTTPException) as error:
+                backend_main.update_item(
+                    "missing-item",
+                    backend_main.ItemUpdate(
+                        name="Updated Cardigan",
+                        category="Outerwear",
+                        color="Gray",
+                        season="Winter",
+                        purchase_date="2026-02-14",
+                        price=88,
+                        currency="EUR",
+                        image="https://example.com/updated.jpg",
+                    ),
+                    "maya@example.com",
+                )
+            self.assertEqual(error.exception.status_code, 404)
+
+    def test_flow_c_delete_item_then_removed_from_ui_and_backend_fetch(self):
+        created_item = backend_main.create_item(
+            backend_main.ItemCreate(
+                name="Delete Me",
+                category="Tops",
+                color="Blue",
+                season="Summer",
+                purchase_date="2026-04-02",
+                price=52,
+                currency="USD",
+                image=None,
+            ),
+            "maya@example.com",
+        )
+
+        with self.subTest("happy path"):
+            response = backend_main.delete_item(created_item["id"], "maya@example.com")
+            payload = backend_main.get_bootstrap("maya@example.com")
+            self.assertEqual(response, {"ok": True})
+            self.assertFalse(any(item["id"] == created_item["id"] for item in payload["items"]))
+
+        with self.subTest("backend fetch no longer returns it"):
+            with self.assertRaises(backend_main.HTTPException) as error:
+                backend_main.get_item(created_item["id"])
+            self.assertEqual(error.exception.status_code, 404)
+            self.assertEqual(error.exception.detail, "Item not found")
+
+    def test_flow_d_asset_value_updates_after_adding_item(self):
+        starting_payload = backend_main.get_bootstrap("maya@example.com")
+        starting_total = sum(item["price"] for item in starting_payload["items"] if item["currency"] == "USD")
+
+        with self.subTest("happy path"):
+            backend_main.create_item(
+                backend_main.ItemCreate(
+                    name="Value Test Tee",
+                    category="Tops",
+                    color="White",
+                    season="Spring",
+                    purchase_date="2026-04-02",
+                    price=52,
+                    currency="USD",
+                    image=None,
+                ),
+                "maya@example.com",
+            )
+            refreshed_payload = backend_main.get_bootstrap("maya@example.com")
+            refreshed_total = sum(item["price"] for item in refreshed_payload["items"] if item["currency"] == "USD")
+            self.assertEqual(refreshed_total, starting_total + 52)
+
+        with self.subTest("unauthenticated add does not change total"):
+            with self.assertRaises(backend_main.HTTPException) as error:
+                backend_main.create_item(
+                    backend_main.ItemCreate(
+                        name="Denied Tee",
+                        category="Tops",
+                        color="White",
+                        season="Spring",
+                        purchase_date="2026-04-02",
+                        price=999,
+                        currency="USD",
+                        image=None,
+                    ),
+                    "unknown@example.com",
+                )
+            latest_payload = backend_main.get_bootstrap("maya@example.com")
+            latest_total = sum(item["price"] for item in latest_payload["items"] if item["currency"] == "USD")
+            self.assertEqual(error.exception.status_code, 401)
+            self.assertEqual(latest_total, starting_total + 52)
+
+    def test_flow_e_unauthenticated_user_on_protected_page_is_redirected_or_denied(self):
+        with self.subTest("frontend protected route redirects"):
+            routes_source = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "app" / "routes.tsx").read_text()
+            self.assertIn('Navigate to="/login"', routes_source)
+            self.assertIn("if (!hasAuthToken())", routes_source)
+
+        with self.subTest("backend protected bootstrap is denied"):
+            with self.assertRaises(backend_main.HTTPException) as error:
+                backend_main.get_bootstrap("unknown@example.com")
+            self.assertEqual(error.exception.status_code, 401)
+            self.assertEqual(error.exception.detail, "User not found")
+
+    def test_marketplace_favorites_are_scoped_by_authenticated_email(self):
+        created_item = backend_main.create_item(
+            backend_main.ItemCreate(
+                name="Shared Marketplace Coat",
+                category="Outerwear",
+                color="Brown",
+                season="Winter",
+                purchase_date="2026-04-02",
+                price=120,
+                currency="USD",
+                image=None,
+            ),
+            "maya@example.com",
+        )
+        listing = backend_main.sell_item(
+            created_item["id"],
+            backend_main.ItemSellPayload(price=80, currency="USD"),
+            "maya@example.com",
+        )
+
+        with self.subTest("another user can favorite without changing my favorite state"):
+            alex_listing = backend_main.toggle_marketplace_favorite(listing["id"], "alex@example.com")
+            maya_payload = backend_main.get_bootstrap("maya@example.com")
+            alex_payload = backend_main.get_bootstrap("alex@example.com")
+
+            maya_listing = next(item for item in maya_payload["marketplaceItems"] if item["id"] == listing["id"])
+            alex_bootstrap_listing = next(item for item in alex_payload["marketplaceItems"] if item["id"] == listing["id"])
+
+            self.assertTrue(alex_listing["isFavorite"])
+            self.assertFalse(maya_listing["isFavorite"])
+            self.assertTrue(alex_bootstrap_listing["isFavorite"])
+            self.assertEqual(maya_payload["profile"]["favorites"], 0)
+            self.assertEqual(alex_payload["profile"]["favorites"], 1)
+
+        with self.subTest("unfavoriting only affects the same authenticated user"):
+            backend_main.toggle_marketplace_favorite(listing["id"], "alex@example.com")
+            alex_payload = backend_main.get_bootstrap("alex@example.com")
+            alex_bootstrap_listing = next(item for item in alex_payload["marketplaceItems"] if item["id"] == listing["id"])
+
+            self.assertFalse(alex_bootstrap_listing["isFavorite"])
+            self.assertEqual(alex_payload["profile"]["favorites"], 0)
+
+    def test_profile_avatar_is_saved_and_returned_in_bootstrap(self):
+        avatar_url = "data:image/jpeg;base64,avatar"
+
+        with self.subTest("avatar upload persists to profile"):
+            updated = backend_main.update_profile_avatar(
+                backend_main.ProfileAvatarUpdate(avatarUrl=avatar_url),
+                "maya@example.com",
+            )
+            payload = backend_main.get_bootstrap("maya@example.com")
+
+            self.assertEqual(updated["avatarUrl"], avatar_url)
+            self.assertEqual(payload["profile"]["avatarUrl"], avatar_url)
+
+        with self.subTest("empty avatar clears stored profile avatar"):
+            backend_main.update_profile_avatar(
+                backend_main.ProfileAvatarUpdate(avatarUrl=""),
+                "maya@example.com",
+            )
+            payload_after_clear = backend_main.get_bootstrap("maya@example.com")
+
+            self.assertIsNone(payload_after_clear["profile"]["avatarUrl"])
