@@ -150,13 +150,18 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ language }),
     }),
+  updateProfileAvatar: (payload: { avatarUrl: string | null }) =>
+    request<{ id: number; username: string; email: string; avatarUrl?: string | null }>("/api/profile/avatar", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
   login: (payload: { email: string; password: string }) =>
-    request<{ id: number; username: string; email: string; token: string }>("/api/auth/login", {
+    request<{ id: number; username: string; email: string; avatarUrl?: string | null; token: string }>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
   register: (payload: { username: string; email: string; password: string }) =>
-    request<{ id: number; username: string; email: string }>("/api/auth/register", {
+    request<{ id: number; username: string; email: string; avatarUrl?: string | null }>("/api/auth/register", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

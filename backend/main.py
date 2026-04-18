@@ -61,6 +61,11 @@ class LanguageUpdate(BaseModel):
     language: str
 
 
+class ProfileAvatarUpdate(BaseModel):
+    avatar_url: str | None = None
+    avatarUrl: str | None = None
+
+
 class ItemSellPayload(BaseModel):
     price: float
     currency: str
@@ -168,10 +173,10 @@ def parse_marketplace_message(row: dict[str, Any]) -> dict[str, Any]:
 
 def resolve_user(connection: Connection[Any], email: str | None) -> dict[str, Any] | None:
     if email:
-        user = fetch_one(connection, "SELECT id, username, email FROM users WHERE email = %s", (email,))
+        user = fetch_one(connection, "SELECT id, username, email, avatar_url FROM users WHERE email = %s", (email,))
         if user:
             return user
-    return fetch_one(connection, "SELECT id, username, email FROM users ORDER BY id LIMIT 1")
+    return fetch_one(connection, "SELECT id, username, email, avatar_url FROM users ORDER BY id LIMIT 1")
 
 
 def require_user(connection: Connection[Any], email: str | None) -> dict[str, Any]:
@@ -256,6 +261,7 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
             "id": user["id"],
             "username": user["username"],
             "email": user["email"],
+            "avatarUrl": user.get("avatar_url"),
             "totalItems": len(items),
             "listings": listing_count or 0,
             "favorites": len([item for item in items if item["isFavorite"]]) + (marketplace_favorite_count or 0),
@@ -275,7 +281,8 @@ def init_db() -> None:
                 id SERIAL PRIMARY KEY,
                 username TEXT NOT NULL,
                 email TEXT NOT NULL UNIQUE,
-                password TEXT NOT NULL
+                password TEXT NOT NULL,
+                avatar_url TEXT
             )
             """,
         )
@@ -407,6 +414,7 @@ def init_db() -> None:
         execute(connection, "ALTER TABLE outfits ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
         execute(connection, "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
         execute(connection, "ALTER TABLE closet_items ADD COLUMN IF NOT EXISTS score INTEGER")
+        execute(connection, "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT")
 
         if scalar(connection, "SELECT COUNT(*) FROM settings") == 0:
             execute(
@@ -1000,12 +1008,39 @@ def update_language(payload: LanguageUpdate, x_closet_user_email: str | None = H
         return {"language": payload.language}
 
 
+@app.put("/api/profile/avatar")
+def update_profile_avatar(
+    payload: ProfileAvatarUpdate,
+    x_closet_user_email: str | None = Header(default=None),
+) -> dict[str, Any]:
+    avatar_url = payload.avatarUrl if payload.avatarUrl is not None else payload.avatar_url
+    if avatar_url is not None and not avatar_url.strip():
+        avatar_url = None
+
+    with get_db() as connection:
+        user = require_user(connection, x_closet_user_email)
+        execute(
+            connection,
+            "UPDATE users SET avatar_url = %s WHERE id = %s",
+            (avatar_url, user["id"]),
+        )
+        updated = fetch_one(connection, "SELECT id, username, email, avatar_url FROM users WHERE id = %s", (user["id"],))
+        if not updated:
+            raise HTTPException(status_code=404, detail="User not found")
+        return {
+            "id": updated["id"],
+            "username": updated["username"],
+            "email": updated["email"],
+            "avatarUrl": updated.get("avatar_url"),
+        }
+
+
 @app.post("/api/auth/login")
 def login(payload: AuthPayload) -> dict[str, Any]:
     with get_db() as connection:
         user = fetch_one(
             connection,
-            "SELECT id, username, email FROM users WHERE email = %s AND password = %s",
+            "SELECT id, username, email, avatar_url FROM users WHERE email = %s AND password = %s",
             (payload.email, payload.password),
         )
         if not user:
@@ -1014,6 +1049,7 @@ def login(payload: AuthPayload) -> dict[str, Any]:
             "id": user["id"],
             "username": user["username"],
             "email": user["email"],
+            "avatarUrl": user.get("avatar_url"),
             "token": uuid4().hex,
         }
 
@@ -1030,12 +1066,12 @@ def register(payload: AuthPayload) -> dict[str, Any]:
             """
             INSERT INTO users (username, email, password)
             VALUES (%s, %s, %s)
-            RETURNING id, username, email
+            RETURNING id, username, email, avatar_url
             """,
             (username, payload.email, payload.password),
         )
         execute(connection, "INSERT INTO settings (id, language) VALUES (%s, %s)", (user["id"], "en"))
-        return {"id": user["id"], "username": user["username"], "email": user["email"]}
+        return {"id": user["id"], "username": user["username"], "email": user["email"], "avatarUrl": user.get("avatar_url")}
 
 
 if __name__ == "__main__":

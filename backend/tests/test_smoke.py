@@ -17,6 +17,49 @@ fake_psycopg_rows = types.ModuleType("psycopg.rows")
 fake_psycopg_rows.dict_row = object()
 sys.modules.setdefault("psycopg.rows", fake_psycopg_rows)
 
+if importlib.util.find_spec("fastapi") is None:
+    fake_fastapi = types.ModuleType("fastapi")
+
+    class FakeHTTPException(Exception):
+        def __init__(self, status_code: int, detail: str):
+            super().__init__(detail)
+            self.status_code = status_code
+            self.detail = detail
+
+    class FakeFastAPI:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def add_middleware(self, *args, **kwargs):
+            pass
+
+        def on_event(self, *_args, **_kwargs):
+            return lambda function: function
+
+        def get(self, *_args, **_kwargs):
+            return lambda function: function
+
+        def post(self, *_args, **_kwargs):
+            return lambda function: function
+
+        def put(self, *_args, **_kwargs):
+            return lambda function: function
+
+        def delete(self, *_args, **_kwargs):
+            return lambda function: function
+
+    fake_fastapi.FastAPI = FakeFastAPI
+    fake_fastapi.Header = lambda default=None: default
+    fake_fastapi.HTTPException = FakeHTTPException
+    sys.modules.setdefault("fastapi", fake_fastapi)
+
+    fake_fastapi_middleware = types.ModuleType("fastapi.middleware")
+    sys.modules.setdefault("fastapi.middleware", fake_fastapi_middleware)
+
+    fake_fastapi_cors = types.ModuleType("fastapi.middleware.cors")
+    fake_fastapi_cors.CORSMiddleware = object
+    sys.modules.setdefault("fastapi.middleware.cors", fake_fastapi_cors)
+
 BACKEND_MAIN_PATH = Path(__file__).resolve().parents[1] / "main.py"
 spec = importlib.util.spec_from_file_location("backend_main", BACKEND_MAIN_PATH)
 backend_main = importlib.util.module_from_spec(spec)
@@ -33,12 +76,14 @@ class FakeDB:
                 "username": "Maya Chen",
                 "email": "maya@example.com",
                 "password": "password123",
+                "avatar_url": None,
             },
             "alex@example.com": {
                 "id": 2,
                 "username": "Alex",
                 "email": "alex@example.com",
                 "password": "password123",
+                "avatar_url": None,
             }
         }
         self.items_by_id = {
@@ -89,7 +134,7 @@ class BackendSmokeTests(unittest.TestCase):
             user = self.db.users_by_email.get(email or "maya@example.com")
             if not user:
                 raise backend_main.HTTPException(status_code=401, detail="User not found")
-            return {key: user[key] for key in ("id", "username", "email")}
+            return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
 
         def fake_fetch_bootstrap(_connection, user):
             user_id = user["id"]
@@ -126,6 +171,7 @@ class BackendSmokeTests(unittest.TestCase):
                     "id": user["id"],
                     "username": user["username"],
                     "email": user["email"],
+                    "avatarUrl": user.get("avatar_url"),
                     "totalItems": len(items),
                     "listings": len([listing for listing in listings if listing["ownerUserId"] == user["id"]]),
                     "favorites": len([item for item in items if item["isFavorite"]])
@@ -137,11 +183,11 @@ class BackendSmokeTests(unittest.TestCase):
         def fake_fetch_one(_connection, query, params=()):
             normalized = " ".join(query.lower().split())
 
-            if "select id, username, email from users where email = %s and password = %s" in normalized:
+            if "select id, username, email" in normalized and "from users where email = %s and password = %s" in normalized:
                 email, password = params
                 user = self.db.users_by_email.get(email)
                 if user and user["password"] == password:
-                    return {key: user[key] for key in ("id", "username", "email")}
+                    return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
                 return None
 
             if "select id from users where email = %s" in normalized:
@@ -152,9 +198,16 @@ class BackendSmokeTests(unittest.TestCase):
             if "insert into users" in normalized and "returning id, username, email" in normalized:
                 username, email, password = params
                 next_id = max([user["id"] for user in self.db.users_by_email.values()], default=0) + 1
-                user = {"id": next_id, "username": username, "email": email, "password": password}
+                user = {"id": next_id, "username": username, "email": email, "password": password, "avatar_url": None}
                 self.db.users_by_email[email] = user
-                return {key: user[key] for key in ("id", "username", "email")}
+                return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+
+            if "select id, username, email, avatar_url from users where id = %s" in normalized:
+                user_id = params[0]
+                for user in self.db.users_by_email.values():
+                    if user["id"] == user_id:
+                        return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+                return None
 
             if "select * from closet_items where id = %s and user_id = %s" in normalized:
                 item_id, user_id = params
@@ -398,6 +451,14 @@ class BackendSmokeTests(unittest.TestCase):
                 language, user_id = params
                 self.db.settings_by_user_id[user_id] = language
 
+            if "update users set avatar_url = %s where id = %s" in normalized:
+                avatar_url, user_id = params
+                for user in self.db.users_by_email.values():
+                    if user["id"] == user_id:
+                        user["avatar_url"] = avatar_url
+                        break
+                return
+
         def fake_uuid4():
             class FakeUUID:
                 def __init__(self, value):
@@ -612,3 +673,25 @@ class BackendSmokeTests(unittest.TestCase):
 
             self.assertFalse(alex_bootstrap_listing["isFavorite"])
             self.assertEqual(alex_payload["profile"]["favorites"], 0)
+
+    def test_profile_avatar_is_saved_and_returned_in_bootstrap(self):
+        avatar_url = "data:image/jpeg;base64,avatar"
+
+        with self.subTest("avatar upload persists to profile"):
+            updated = backend_main.update_profile_avatar(
+                backend_main.ProfileAvatarUpdate(avatarUrl=avatar_url),
+                "maya@example.com",
+            )
+            payload = backend_main.get_bootstrap("maya@example.com")
+
+            self.assertEqual(updated["avatarUrl"], avatar_url)
+            self.assertEqual(payload["profile"]["avatarUrl"], avatar_url)
+
+        with self.subTest("empty avatar clears stored profile avatar"):
+            backend_main.update_profile_avatar(
+                backend_main.ProfileAvatarUpdate(avatarUrl=""),
+                "maya@example.com",
+            )
+            payload_after_clear = backend_main.get_bootstrap("maya@example.com")
+
+            self.assertIsNone(payload_after_clear["profile"]["avatarUrl"])

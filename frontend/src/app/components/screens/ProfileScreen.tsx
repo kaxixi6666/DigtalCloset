@@ -2,16 +2,12 @@ import { App as CapacitorApp } from "@capacitor/app";
 import { Camera, CameraResultType, CameraSource } from "@capacitor/camera";
 import { Capacitor } from "@capacitor/core";
 import { Camera as CameraIcon, ChevronRight, ImagePlus, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
-import { clearAuthSession, getAuthUserEmail } from "../../auth";
-
-function avatarStorageKey(email: string | null) {
-  return `closet-plus-avatar:${email ?? "guest"}`;
-}
+import { clearAuthSession } from "../../auth";
 
 function readFileAsDataUrl(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -25,14 +21,13 @@ function readFileAsDataUrl(file: File) {
 export function ProfileScreen() {
   const navigate = useNavigate();
   const { t } = useI18n();
-  const { profile } = useAppData();
-  const authUserEmail = getAuthUserEmail();
+  const { profile, updateProfileAvatar } = useAppData();
   const profileName = profile.username?.trim() || profile.email?.trim() || "Closet+";
   const profileInitial = profileName.slice(0, 1).toUpperCase();
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const libraryInputRef = useRef<HTMLInputElement | null>(null);
-  const [avatarImage, setAvatarImage] = useState<string | null>(null);
   const [isAvatarSheetOpen, setIsAvatarSheetOpen] = useState(false);
+  const avatarImage = profile.avatarUrl ?? null;
   const stats = [
     { label: t("totalItems"), value: profile.totalItems },
     { label: t("listings"), value: profile.listings },
@@ -45,19 +40,13 @@ export function ProfileScreen() {
     { label: t("settings"), onClick: () => navigate("/settings") },
   ];
 
-  useEffect(() => {
-    const saved = localStorage.getItem(avatarStorageKey(authUserEmail));
-    setAvatarImage(saved);
-  }, [authUserEmail]);
-
   function handleLogout() {
     clearAuthSession();
     navigate("/login");
   }
 
-  function persistAvatar(nextAvatar: string) {
-    setAvatarImage(nextAvatar);
-    localStorage.setItem(avatarStorageKey(authUserEmail), nextAvatar);
+  async function persistAvatar(nextAvatar: string) {
+    await updateProfileAvatar(nextAvatar);
     toast.success(t("profilePhotoUpdated"));
     setIsAvatarSheetOpen(false);
   }
@@ -67,7 +56,7 @@ export function ProfileScreen() {
     if (!file) return;
     try {
       const nextAvatar = await readFileAsDataUrl(file);
-      persistAvatar(nextAvatar);
+      await persistAvatar(nextAvatar);
     } catch {
       toast.error(t("profilePhotoUpdateError"));
     } finally {
@@ -116,7 +105,7 @@ export function ProfileScreen() {
       });
 
       if (photo.dataUrl) {
-        persistAvatar(photo.dataUrl);
+        await persistAvatar(photo.dataUrl);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message.toLowerCase() : "";

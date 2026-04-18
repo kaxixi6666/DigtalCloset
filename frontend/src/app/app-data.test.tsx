@@ -17,6 +17,7 @@ vi.mock("./api", () => ({
     deleteOutfit: vi.fn(),
     sendMessage: vi.fn(),
     updateLanguage: vi.fn(),
+    updateProfileAvatar: vi.fn(),
   },
 }));
 
@@ -49,6 +50,7 @@ function makeBootstrapResponse(overrides: Partial<BootstrapResponse> = {}): Boot
       id: 1,
       username: "Maya Chen",
       email: "maya@example.com",
+      avatarUrl: null,
       totalItems: 1,
       listings: 0,
       favorites: 0,
@@ -65,6 +67,7 @@ describe("AppDataProvider", () => {
     mockedApi.bootstrap.mockResolvedValue(makeBootstrapResponse());
     mockedApi.createItem.mockReset();
     mockedApi.deleteItem.mockReset();
+    mockedApi.updateProfileAvatar.mockReset();
   });
 
   it("adds a created item to the front of the closet and updates totals", async () => {
@@ -154,5 +157,29 @@ describe("AppDataProvider", () => {
     expect(result.current.outfits[0].itemIds).toEqual(["other"]);
     expect(result.current.profile.totalItems).toBe(0);
     expect(mockedApi.deleteItem).toHaveBeenCalledWith("seed1");
+  });
+
+  it("updates the profile avatar from the backend response", async () => {
+    mockedApi.updateProfileAvatar.mockResolvedValue({
+      id: 1,
+      username: "Maya Chen",
+      email: "maya@example.com",
+      avatarUrl: "data:image/jpeg;base64,avatar",
+    });
+
+    const { result } = renderHook(() => useAppData(), {
+      wrapper: AppDataProvider,
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.updateProfileAvatar("data:image/jpeg;base64,avatar");
+    });
+
+    expect(mockedApi.updateProfileAvatar).toHaveBeenCalledWith({
+      avatarUrl: "data:image/jpeg;base64,avatar",
+    });
+    expect(result.current.profile.avatarUrl).toBe("data:image/jpeg;base64,avatar");
   });
 });

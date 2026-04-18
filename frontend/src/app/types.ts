@@ -67,6 +67,7 @@ export interface Profile {
   id: number;
   username: string;
   email: string;
+  avatarUrl?: string | null;
   totalItems: number;
   listings: number;
   favorites: number;
