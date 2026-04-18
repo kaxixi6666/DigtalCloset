@@ -33,6 +33,8 @@ from app.routers.marketplace import (
     router as marketplace_router,
     toggle_marketplace_favorite,
 )
+from app.routers.profile import ProfileAvatarUpdate, router as profile_router, update_profile_avatar
+from app.routers.settings import LanguageUpdate, router as settings_router, update_language
 from app.services.auth_service import require_user
 from app.services.bootstrap_service import fetch_bootstrap
 from app.services.item_service import parse_item, parse_listing
@@ -59,6 +61,8 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(items_router)
 app.include_router(marketplace_router)
+app.include_router(settings_router)
+app.include_router(profile_router)
 
 
 class OutfitCreate(BaseModel):
@@ -69,15 +73,6 @@ class OutfitCreate(BaseModel):
 class MessageCreate(BaseModel):
     text: str
     sender: str
-
-
-class LanguageUpdate(BaseModel):
-    language: str
-
-
-class ProfileAvatarUpdate(BaseModel):
-    avatar_url: str | None = None
-    avatarUrl: str | None = None
 
 
 @app.on_event("startup")
@@ -153,51 +148,6 @@ def create_message(payload: MessageCreate, x_closet_user_email: str | None = Hea
             "text": row["text"],
             "sender": row["sender"],
             "createdAt": row["created_at"],
-        }
-
-
-@app.put("/api/settings/language")
-def update_language(payload: LanguageUpdate, x_closet_user_email: str | None = Header(default=None)) -> dict[str, str]:
-    if payload.language not in {"en", "zh", "ja", "th"}:
-        raise HTTPException(status_code=400, detail="Unsupported language")
-    with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
-        execute(
-            connection,
-            """
-            INSERT INTO settings (id, language)
-            VALUES (%s, %s)
-            ON CONFLICT (id) DO UPDATE SET language = EXCLUDED.language
-            """,
-            (user["id"], payload.language),
-        )
-        return {"language": payload.language}
-
-
-@app.put("/api/profile/avatar")
-def update_profile_avatar(
-    payload: ProfileAvatarUpdate,
-    x_closet_user_email: str | None = Header(default=None),
-) -> dict[str, Any]:
-    avatar_url = payload.avatarUrl if payload.avatarUrl is not None else payload.avatar_url
-    if avatar_url is not None and not avatar_url.strip():
-        avatar_url = None
-
-    with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
-        execute(
-            connection,
-            "UPDATE users SET avatar_url = %s WHERE id = %s",
-            (avatar_url, user["id"]),
-        )
-        updated = fetch_one(connection, "SELECT id, username, email, avatar_url FROM users WHERE id = %s", (user["id"],))
-        if not updated:
-            raise HTTPException(status_code=404, detail="User not found")
-        return {
-            "id": updated["id"],
-            "username": updated["username"],
-            "email": updated["email"],
-            "avatarUrl": updated.get("avatar_url"),
         }
 
 

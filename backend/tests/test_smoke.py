@@ -83,7 +83,9 @@ spec.loader.exec_module(backend_main)
 from app.routers import auth as auth_router_module
 from app.routers import items as items_router_module
 from app.routers import marketplace as marketplace_router_module
-from app.services import auth_service, item_service, marketplace_service
+from app.routers import profile as profile_router_module
+from app.routers import settings as settings_router_module
+from app.services import auth_service, item_service, marketplace_service, profile_service, settings_service
 
 
 class FakeDB:
@@ -523,9 +525,24 @@ class BackendSmokeTests(unittest.TestCase):
                 execute=fake_execute,
             )
         )
+        stack.enter_context(
+            patch.multiple(
+                profile_service,
+                fetch_one=fake_fetch_one,
+                execute=fake_execute,
+            )
+        )
+        stack.enter_context(
+            patch.multiple(
+                settings_service,
+                execute=fake_execute,
+            )
+        )
         stack.enter_context(patch.multiple(auth_router_module, get_db=fake_get_db))
         stack.enter_context(patch.multiple(items_router_module, get_db=fake_get_db))
         stack.enter_context(patch.multiple(marketplace_router_module, get_db=fake_get_db))
+        stack.enter_context(patch.multiple(profile_router_module, get_db=fake_get_db))
+        stack.enter_context(patch.multiple(settings_router_module, get_db=fake_get_db))
         return stack
 
     def test_flow_a_add_item_save_then_visible_in_clothing_list(self):
