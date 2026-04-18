@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Header
+from pydantic import BaseModel
+
+from app.db import get_db
+from app.services import auth_service, marketplace_service
+
+
+router = APIRouter()
+
+
+class MarketplaceMessageCreate(BaseModel):
+    text: str
+
+
+@router.post("/api/marketplace/{listing_id}/favorite")
+def toggle_marketplace_favorite(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+    with get_db() as connection:
+        user = auth_service.require_user(connection, x_closet_user_email)
+        return marketplace_service.toggle_marketplace_favorite(connection, user, listing_id)
+
+
+@router.get("/api/marketplace/{listing_id}")
+def get_marketplace_listing(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+    with get_db() as connection:
+        user = auth_service.require_user(connection, x_closet_user_email)
+        return marketplace_service.get_marketplace_listing(connection, user, listing_id)
+
+
+@router.get("/api/marketplace/{listing_id}/messages")
+def get_marketplace_messages(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> list[dict[str, Any]]:
+    with get_db() as connection:
+        auth_service.require_user(connection, x_closet_user_email)
+        return marketplace_service.get_marketplace_messages(connection, listing_id)
+
+
+@router.post("/api/marketplace/{listing_id}/messages")
+def create_marketplace_message(
+    listing_id: str,
+    payload: MarketplaceMessageCreate,
+    x_closet_user_email: str | None = Header(default=None),
+) -> dict[str, Any]:
+    with get_db() as connection:
+        user = auth_service.require_user(connection, x_closet_user_email)
+        return marketplace_service.create_marketplace_message(connection, user, listing_id, payload.text)

@@ -4,9 +4,15 @@ import importlib.util
 import sys
 import types
 import unittest
+from contextlib import ExitStack
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
 fake_psycopg = types.ModuleType("psycopg")
 fake_psycopg.Connection = object
@@ -16,6 +22,30 @@ sys.modules.setdefault("psycopg", fake_psycopg)
 fake_psycopg_rows = types.ModuleType("psycopg.rows")
 fake_psycopg_rows.dict_row = object()
 sys.modules.setdefault("psycopg.rows", fake_psycopg_rows)
+
+if importlib.util.find_spec("pydantic") is None:
+    fake_pydantic = types.ModuleType("pydantic")
+
+    class FakeBaseModel:
+        def __init__(self, **kwargs):
+            annotations: dict[str, object] = {}
+            for cls in reversed(type(self).mro()):
+                annotations.update(getattr(cls, "__annotations__", {}))
+
+            for field_name in annotations:
+                if field_name in kwargs:
+                    setattr(self, field_name, kwargs[field_name])
+                elif hasattr(type(self), field_name):
+                    setattr(self, field_name, getattr(type(self), field_name))
+                else:
+                    raise TypeError(f"Missing required field: {field_name}")
+
+            for field_name, value in kwargs.items():
+                if field_name not in annotations:
+                    setattr(self, field_name, value)
+
+    fake_pydantic.BaseModel = FakeBaseModel
+    sys.modules.setdefault("pydantic", fake_pydantic)
 
 if importlib.util.find_spec("fastapi") is None:
     fake_fastapi = types.ModuleType("fastapi")
@@ -33,6 +63,9 @@ if importlib.util.find_spec("fastapi") is None:
         def add_middleware(self, *args, **kwargs):
             pass
 
+        def include_router(self, *args, **kwargs):
+            pass
+
         def on_event(self, *_args, **_kwargs):
             return lambda function: function
 
@@ -48,7 +81,12 @@ if importlib.util.find_spec("fastapi") is None:
         def delete(self, *_args, **_kwargs):
             return lambda function: function
 
+    class FakeAPIRouter(FakeFastAPI):
+        def __init__(self, *args, **kwargs):
+            pass
+
     fake_fastapi.FastAPI = FakeFastAPI
+    fake_fastapi.APIRouter = FakeAPIRouter
     fake_fastapi.Header = lambda default=None: default
     fake_fastapi.HTTPException = FakeHTTPException
     sys.modules.setdefault("fastapi", fake_fastapi)
@@ -67,6 +105,15 @@ assert spec and spec.loader
 sys.modules["backend_main"] = backend_main
 spec.loader.exec_module(backend_main)
 
+from app.routers import auth as auth_router_module
+from app.routers import chat as chat_router_module
+from app.routers import items as items_router_module
+from app.routers import marketplace as marketplace_router_module
+from app.routers import outfits as outfits_router_module
+from app.routers import profile as profile_router_module
+from app.routers import settings as settings_router_module
+from app.services import auth_service, chat_service, item_service, marketplace_service, outfit_service, profile_service, settings_service
+
 
 class FakeDB:
     def __init__(self) -> None:
@@ -75,6 +122,7 @@ class FakeDB:
                 "id": 1,
                 "username": "Maya Chen",
                 "email": "maya@example.com",
+                "phone": None,
                 "password": "password123",
                 "avatar_url": None,
             },
@@ -82,6 +130,7 @@ class FakeDB:
                 "id": 2,
                 "username": "Alex",
                 "email": "alex@example.com",
+                "phone": None,
                 "password": "password123",
                 "avatar_url": None,
             }
@@ -109,6 +158,8 @@ class FakeDB:
         self.marketplace_favorites: set[tuple[int, str]] = set()
         self.outfits_by_id: dict[str, dict[str, object]] = {}
         self.settings_by_user_id = {1: "en"}
+        self.verification_codes: list[dict[str, object]] = []
+        self.next_verification_code_id = 1
 
 
 class BackendSmokeTests(unittest.TestCase):
@@ -119,11 +170,12 @@ class BackendSmokeTests(unittest.TestCase):
                 "newitem01deadbeef",
                 "listing01deadbeef",
                 "token01deadbeef",
+                "token02deadbeef",
             ]
         )
         self.patches = self._build_patches()
-        self.patches.start()
-        self.addCleanup(self.patches.stop)
+        self.patches.__enter__()
+        self.addCleanup(self.patches.__exit__, None, None, None)
 
     def _build_patches(self):
         @contextmanager
@@ -195,12 +247,54 @@ class BackendSmokeTests(unittest.TestCase):
                 user = self.db.users_by_email.get(email)
                 return None if not user else {"id": user["id"]}
 
+            if "select id, username, email, avatar_url from users where email = %s" in normalized:
+                email = params[0]
+                user = self.db.users_by_email.get(email)
+                return None if not user else {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+
+            if "select id from users where phone = %s" in normalized:
+                phone = params[0]
+                for user in self.db.users_by_email.values():
+                    if user.get("phone") == phone:
+                        return {"id": user["id"]}
+                return None
+
+            if "select id, username, email, avatar_url from users where phone = %s" in normalized:
+                phone = params[0]
+                for user in self.db.users_by_email.values():
+                    if user.get("phone") == phone:
+                        return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+                return None
+
             if "insert into users" in normalized and "returning id, username, email" in normalized:
                 username, email, password = params
                 next_id = max([user["id"] for user in self.db.users_by_email.values()], default=0) + 1
-                user = {"id": next_id, "username": username, "email": email, "password": password, "avatar_url": None}
+                user = {
+                    "id": next_id,
+                    "username": username,
+                    "email": email,
+                    "phone": None,
+                    "password": password,
+                    "avatar_url": None,
+                }
                 self.db.users_by_email[email] = user
                 return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+
+            if "select id, target, type, code, expires_at, used, created_at from verification_codes" in normalized:
+                target, verification_type = params
+                matching_codes = [
+                    entry
+                    for entry in self.db.verification_codes
+                    if entry["target"] == target and entry["type"] == verification_type and not entry["used"]
+                ]
+                if not matching_codes:
+                    return None
+                matching_codes.sort(key=lambda entry: entry["created_at"], reverse=True)
+                latest = matching_codes[0]
+                return {
+                    key: latest[key]
+                    for key in ("id", "target", "type", "code", "expires_at", "used", "created_at")
+                }
 
             if "select id, username, email, avatar_url from users where id = %s" in normalized:
                 user_id = params[0]
@@ -449,9 +543,48 @@ class BackendSmokeTests(unittest.TestCase):
                 self.db.settings_by_user_id[user_id] = language
                 return
 
+            if "insert into verification_codes" in normalized:
+                target, verification_type, code, expires_at, created_at = params
+                self.db.verification_codes.append(
+                    {
+                        "id": self.db.next_verification_code_id,
+                        "target": target,
+                        "type": verification_type,
+                        "code": code,
+                        "expires_at": expires_at,
+                        "used": False,
+                        "created_at": created_at,
+                    }
+                )
+                self.db.next_verification_code_id += 1
+                return
+
+            if "update verification_codes set used = true where target = %s and type = %s and used = false" in normalized:
+                target, verification_type = params
+                for entry in self.db.verification_codes:
+                    if entry["target"] == target and entry["type"] == verification_type and not entry["used"]:
+                        entry["used"] = True
+                return
+
+            if "update verification_codes set used = true where id = %s" in normalized:
+                verification_code_id = params[0]
+                for entry in self.db.verification_codes:
+                    if entry["id"] == verification_code_id:
+                        entry["used"] = True
+                        break
+                return
+
             if "update settings set language = %s where id = %s" in normalized:
                 language, user_id = params
                 self.db.settings_by_user_id[user_id] = language
+
+            if "update users set phone = %s where id = %s" in normalized:
+                phone, user_id = params
+                for user in self.db.users_by_email.values():
+                    if user["id"] == user_id:
+                        user["phone"] = phone
+                        break
+                return
 
             if "update users set avatar_url = %s where id = %s" in normalized:
                 avatar_url, user_id = params
@@ -468,16 +601,79 @@ class BackendSmokeTests(unittest.TestCase):
 
             return FakeUUID(next(self.uuid_values))
 
-        return patch.multiple(
-            backend_main,
-            init_db=lambda: None,
-            get_db=fake_get_db,
-            require_user=fake_require_user,
-            fetch_bootstrap=fake_fetch_bootstrap,
-            fetch_one=fake_fetch_one,
-            execute=fake_execute,
-            uuid4=fake_uuid4,
+        stack = ExitStack()
+        stack.enter_context(
+            patch.multiple(
+                backend_main,
+                init_db=lambda: None,
+                get_db=fake_get_db,
+                require_user=fake_require_user,
+                fetch_bootstrap=fake_fetch_bootstrap,
+                fetch_one=fake_fetch_one,
+                execute=fake_execute,
+            )
         )
+        stack.enter_context(
+            patch.multiple(
+                auth_service,
+                require_user=fake_require_user,
+                fetch_one=fake_fetch_one,
+                execute=fake_execute,
+                uuid4=fake_uuid4,
+                randbelow=lambda _upper_bound: 123456,
+            )
+        )
+        stack.enter_context(
+            patch.multiple(
+                item_service,
+                fetch_one=fake_fetch_one,
+                execute=fake_execute,
+                uuid4=fake_uuid4,
+            )
+        )
+        stack.enter_context(
+            patch.multiple(
+                marketplace_service,
+                fetch_one=fake_fetch_one,
+                fetch_all=lambda _connection, query, params=(): [],
+                execute=fake_execute,
+            )
+        )
+        stack.enter_context(
+            patch.multiple(
+                profile_service,
+                fetch_one=fake_fetch_one,
+                execute=fake_execute,
+            )
+        )
+        stack.enter_context(
+            patch.multiple(
+                settings_service,
+                execute=fake_execute,
+            )
+        )
+        stack.enter_context(
+            patch.multiple(
+                outfit_service,
+                fetch_one=fake_fetch_one,
+                execute=fake_execute,
+                uuid4=fake_uuid4,
+            )
+        )
+        stack.enter_context(
+            patch.multiple(
+                chat_service,
+                fetch_one=fake_fetch_one,
+            )
+        )
+        stack.enter_context(patch.multiple(auth_router_module, get_db=fake_get_db))
+        stack.enter_context(patch.multiple(chat_router_module, get_db=fake_get_db))
+        stack.enter_context(patch.multiple(items_router_module, get_db=fake_get_db))
+        stack.enter_context(patch.multiple(marketplace_router_module, get_db=fake_get_db))
+        stack.enter_context(patch.multiple(outfits_router_module, get_db=fake_get_db))
+        stack.enter_context(patch.multiple(profile_router_module, get_db=fake_get_db))
+        stack.enter_context(patch.multiple(settings_router_module, get_db=fake_get_db))
+        return stack
 
     def test_flow_a_add_item_save_then_visible_in_clothing_list(self):
         with self.subTest("happy path"):
@@ -697,3 +893,131 @@ class BackendSmokeTests(unittest.TestCase):
             payload_after_clear = backend_main.get_bootstrap("maya@example.com")
 
             self.assertIsNone(payload_after_clear["profile"]["avatarUrl"])
+
+    def test_parse_cors_allow_origins_defaults_to_wildcard(self):
+        self.assertEqual(backend_main.parse_cors_allow_origins(None), ["*"])
+        self.assertEqual(backend_main.parse_cors_allow_origins(""), ["*"])
+
+    def test_parse_cors_allow_origins_splits_csv(self):
+        self.assertEqual(
+            backend_main.parse_cors_allow_origins("https://a.example, https://b.example "),
+            ["https://a.example", "https://b.example"],
+        )
+
+    def test_register_verification_code_flow_supports_email_and_phone_without_changing_login(self):
+        with self.subTest("email registration with verification code"):
+            send_response = auth_router_module.send_register_code(
+                auth_router_module.SendRegisterCodePayload(type="email", email="newuser@example.com")
+            )
+            self.assertEqual(send_response, {"ok": True, "expiresIn": 300})
+            self.assertEqual(self.db.verification_codes[-1]["code"], "123456")
+
+            result = auth_router_module.register_with_code(
+                auth_router_module.RegisterWithCodePayload(
+                    type="email",
+                    email="newuser@example.com",
+                    code="123456",
+                    password="secret123",
+                )
+            )
+
+            self.assertEqual(result["email"], "newuser@example.com")
+            self.assertTrue(self.db.verification_codes[-1]["used"])
+            self.assertEqual(self.db.settings_by_user_id[result["id"]], "en")
+
+            login_result = auth_router_module.login(
+                auth_router_module.AuthPayload(email="newuser@example.com", password="secret123")
+            )
+            self.assertEqual(login_result["email"], "newuser@example.com")
+
+        with self.subTest("phone registration with verification code reuses login endpoint"):
+            send_response = auth_router_module.send_register_code(
+                auth_router_module.SendRegisterCodePayload(type="phone", phone="+81 90-1234-5678")
+            )
+            self.assertEqual(send_response, {"ok": True, "expiresIn": 300})
+
+            result = auth_router_module.register_with_code(
+                auth_router_module.RegisterWithCodePayload(
+                    type="phone",
+                    phone="+81 90-1234-5678",
+                    code="123456",
+                    password="phonepass",
+                )
+            )
+
+            self.assertEqual(result["email"], "phone-819012345678@mock.local")
+            self.assertEqual(self.db.users_by_email[result["email"]]["phone"], "+819012345678")
+
+            login_result = auth_router_module.login(
+                auth_router_module.AuthPayload(email=result["email"], password="phonepass")
+            )
+            self.assertEqual(login_result["email"], result["email"])
+
+    def test_register_with_code_rejects_expired_verification_code(self):
+        self.db.verification_codes.append(
+            {
+                "id": 99,
+                "target": "expired@example.com",
+                "type": "email",
+                "code": "111111",
+                "expires_at": datetime.now(timezone.utc) - timedelta(minutes=1),
+                "used": False,
+                "created_at": datetime.now(timezone.utc) - timedelta(minutes=2),
+            }
+        )
+
+        with self.assertRaises(backend_main.HTTPException) as error:
+            auth_router_module.register_with_code(
+                auth_router_module.RegisterWithCodePayload(
+                    type="email",
+                    email="expired@example.com",
+                    code="111111",
+                    password="secret123",
+                )
+            )
+
+        self.assertEqual(error.exception.status_code, 400)
+        self.assertEqual(error.exception.detail, "Verification code expired")
+
+    def test_login_verification_code_flow_supports_email_and_phone_without_changing_password_login(self):
+        with self.subTest("email login with verification code"):
+            send_response = auth_router_module.send_login_code(
+                auth_router_module.SendRegisterCodePayload(type="email", email="maya@example.com")
+            )
+            self.assertEqual(send_response, {"ok": True, "expiresIn": 300})
+
+            result = auth_router_module.login_with_code(
+                auth_router_module.LoginWithCodePayload(
+                    type="email",
+                    email="maya@example.com",
+                    code="123456",
+                )
+            )
+
+            self.assertEqual(result["email"], "maya@example.com")
+            self.assertIn("token", result)
+
+        with self.subTest("phone login with verification code"):
+            self.db.users_by_email["maya@example.com"]["phone"] = "+819099988877"
+
+            send_response = auth_router_module.send_login_code(
+                auth_router_module.SendRegisterCodePayload(type="phone", phone="+81 90-9998-8877")
+            )
+            self.assertEqual(send_response, {"ok": True, "expiresIn": 300})
+
+            result = auth_router_module.login_with_code(
+                auth_router_module.LoginWithCodePayload(
+                    type="phone",
+                    phone="+81 90-9998-8877",
+                    code="123456",
+                )
+            )
+
+            self.assertEqual(result["email"], "maya@example.com")
+            self.assertIn("token", result)
+
+        with self.subTest("password login remains available"):
+            result = auth_router_module.login(
+                auth_router_module.AuthPayload(email="maya@example.com", password="password123")
+            )
+            self.assertEqual(result["email"], "maya@example.com")
