@@ -4,9 +4,14 @@ import importlib.util
 import sys
 import types
 import unittest
+from contextlib import ExitStack
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
 fake_psycopg = types.ModuleType("psycopg")
 fake_psycopg.Connection = object
@@ -33,6 +38,9 @@ if importlib.util.find_spec("fastapi") is None:
         def add_middleware(self, *args, **kwargs):
             pass
 
+        def include_router(self, *args, **kwargs):
+            pass
+
         def on_event(self, *_args, **_kwargs):
             return lambda function: function
 
@@ -48,7 +56,12 @@ if importlib.util.find_spec("fastapi") is None:
         def delete(self, *_args, **_kwargs):
             return lambda function: function
 
+    class FakeAPIRouter(FakeFastAPI):
+        def __init__(self, *args, **kwargs):
+            pass
+
     fake_fastapi.FastAPI = FakeFastAPI
+    fake_fastapi.APIRouter = FakeAPIRouter
     fake_fastapi.Header = lambda default=None: default
     fake_fastapi.HTTPException = FakeHTTPException
     sys.modules.setdefault("fastapi", fake_fastapi)
@@ -66,6 +79,10 @@ backend_main = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 sys.modules["backend_main"] = backend_main
 spec.loader.exec_module(backend_main)
+
+from app.routers import auth as auth_router_module
+from app.routers import items as items_router_module
+from app.services import auth_service, item_service
 
 
 class FakeDB:
@@ -122,8 +139,8 @@ class BackendSmokeTests(unittest.TestCase):
             ]
         )
         self.patches = self._build_patches()
-        self.patches.start()
-        self.addCleanup(self.patches.stop)
+        self.patches.__enter__()
+        self.addCleanup(self.patches.__exit__, None, None, None)
 
     def _build_patches(self):
         @contextmanager
@@ -468,16 +485,38 @@ class BackendSmokeTests(unittest.TestCase):
 
             return FakeUUID(next(self.uuid_values))
 
-        return patch.multiple(
-            backend_main,
-            init_db=lambda: None,
-            get_db=fake_get_db,
-            require_user=fake_require_user,
-            fetch_bootstrap=fake_fetch_bootstrap,
-            fetch_one=fake_fetch_one,
-            execute=fake_execute,
-            uuid4=fake_uuid4,
+        stack = ExitStack()
+        stack.enter_context(
+            patch.multiple(
+                backend_main,
+                init_db=lambda: None,
+                get_db=fake_get_db,
+                require_user=fake_require_user,
+                fetch_bootstrap=fake_fetch_bootstrap,
+                fetch_one=fake_fetch_one,
+                execute=fake_execute,
+            )
         )
+        stack.enter_context(
+            patch.multiple(
+                auth_service,
+                require_user=fake_require_user,
+                fetch_one=fake_fetch_one,
+                execute=fake_execute,
+                uuid4=fake_uuid4,
+            )
+        )
+        stack.enter_context(
+            patch.multiple(
+                item_service,
+                fetch_one=fake_fetch_one,
+                execute=fake_execute,
+                uuid4=fake_uuid4,
+            )
+        )
+        stack.enter_context(patch.multiple(auth_router_module, get_db=fake_get_db))
+        stack.enter_context(patch.multiple(items_router_module, get_db=fake_get_db))
+        return stack
 
     def test_flow_a_add_item_save_then_visible_in_clothing_list(self):
         with self.subTest("happy path"):
