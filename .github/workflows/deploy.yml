@@ -1,70 +1,110 @@
-name: Deploy
+name: Deployment Verification
 
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types:
-      - completed
+  push:
+    branches:
+      - main
+  workflow_dispatch:
 
 jobs:
-  deploy:
-    if: >-
-      ${{
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.head_branch == 'main'
-      }}
+  deployment-verification:
+    name: Verify Netlify and Render deployments
     runs-on: ubuntu-latest
 
     env:
-      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-      DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
-      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || 'digitalcloset' }}
-      TAILSCALE_TAGS: ${{ vars.TAILSCALE_TAGS || 'tag:ci' }}
-      APP_DOMAIN: ${{ vars.APP_DOMAIN || '' }}
+      # Public production endpoints. Configure these as repository variables.
+      FRONTEND_URL: ${{ vars.FRONTEND_URL || '' }}
+      BACKEND_HEALTH_URL: ${{ vars.BACKEND_HEALTH_URL || '' }}
+
+      # Tunable verification timing.
+      INITIAL_WAIT_SECONDS: ${{ vars.INITIAL_WAIT_SECONDS || '120' }}
+      MAX_RETRIES: ${{ vars.MAX_RETRIES || '10' }}
+      RETRY_INTERVAL_SECONDS: ${{ vars.RETRY_INTERVAL_SECONDS || '15' }}
+      REQUEST_TIMEOUT_SECONDS: ${{ vars.REQUEST_TIMEOUT_SECONDS || '10' }}
 
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-
-      - name: Connect runner to Tailscale
-        uses: tailscale/github-action@v4
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: ${{ env.TAILSCALE_TAGS }}
-
-      - name: Prepare SSH key
+      - name: Validate workflow configuration
+        shell: bash
         run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "$DEPLOY_PORT" "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          set -euo pipefail
 
-      - name: Sync project to remote host
-        run: |
-          rsync -az --delete \
-            --exclude ".git" \
-            --exclude ".github" \
-            --exclude "frontend/node_modules" \
-            --exclude "frontend/dist" \
-            --exclude "__pycache__" \
-            --exclude "*.pyc" \
-            -e "ssh -i ~/.ssh/deploy_key -p $DEPLOY_PORT" \
-            ./ "$DEPLOY_USER@$DEPLOY_HOST:~/$DEPLOY_PATH/"
+          if [[ -z "$FRONTEND_URL" ]]; then
+            echo "::error::FRONTEND_URL is not configured. Set it to the Netlify production URL as a repository variable."
+            exit 1
+          fi
 
-      - name: Deploy with Docker Compose
+          if [[ -z "$BACKEND_HEALTH_URL" ]]; then
+            echo "::error::BACKEND_HEALTH_URL is not configured. Set it to the Render health endpoint, for example https://your-service.onrender.com/healthz."
+            exit 1
+          fi
+
+          echo "Deployment verification is configured."
+          echo "Frontend URL: $FRONTEND_URL"
+          echo "Backend health URL: $BACKEND_HEALTH_URL"
+
+      - name: Wait for external deployments to finish
+        shell: bash
         run: |
-          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "
-            mkdir -p ~/$DEPLOY_PATH &&
-            cd ~/$DEPLOY_PATH &&
-            APP_DOMAIN='$APP_DOMAIN' \
-            docker compose down --remove-orphans ||
-            true &&
-            APP_DOMAIN='$APP_DOMAIN' \
-            docker compose up -d --build
-          "
+          set -euo pipefail
+          echo "Waiting ${INITIAL_WAIT_SECONDS}s for Netlify and Render to finish deploying..."
+          sleep "$INITIAL_WAIT_SECONDS"
+
+      - name: Verify frontend and backend availability
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          check_url() {
+            local name="$1"
+            local url="$2"
+            local success_codes="$3"
+            local attempt
+            local http_code
+
+            echo "Checking ${name}: ${url}"
+
+            for attempt in $(seq 1 "$MAX_RETRIES"); do
+              echo "${name}: attempt ${attempt}/${MAX_RETRIES}"
+
+              http_code="$(
+                curl \
+                  --silent \
+                  --show-error \
+                  --output /dev/null \
+                  --write-out '%{http_code}' \
+                  --connect-timeout "$REQUEST_TIMEOUT_SECONDS" \
+                  --max-time "$REQUEST_TIMEOUT_SECONDS" \
+                  "$url"
+              )" || http_code="curl_error"
+
+              if [[ " ${success_codes} " == *" ${http_code} "* ]]; then
+                echo "${name} check passed with HTTP ${http_code}."
+                return 0
+              fi
+
+              case "$http_code" in
+                5*)
+                  echo "${name} returned HTTP ${http_code}."
+                  ;;
+                curl_error)
+                  echo "${name} request failed due to a network or DNS error."
+                  ;;
+                *)
+                  echo "${name} returned unexpected HTTP ${http_code}."
+                  ;;
+              esac
+
+              if [[ "$attempt" -lt "$MAX_RETRIES" ]]; then
+                echo "Retrying ${name} in ${RETRY_INTERVAL_SECONDS}s..."
+                sleep "$RETRY_INTERVAL_SECONDS"
+              fi
+            done
+
+            echo "::error::${name} check failed after ${MAX_RETRIES} attempts."
+            return 1
+          }
+
+          check_url "frontend" "$FRONTEND_URL" "200"
+          check_url "backend" "$BACKEND_HEALTH_URL" "200 204"
+
+          echo "All deployment verification checks passed."
