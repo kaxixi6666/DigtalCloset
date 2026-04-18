@@ -171,6 +171,15 @@ export DATABASE_URL=postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus
 uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
+Render deployment notes:
+
+- Blueprint file: `render.yaml`
+- Backend root directory on Render: `backend`
+- Start command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+- Health check path: `/healthz`
+- Set `CORS_ALLOW_ORIGINS` to the deployed Netlify frontend origin
+- Set Netlify `VITE_API_BASE_URL` to the deployed Render backend origin
+
 ### Full Stack with Docker
 
 ```bash

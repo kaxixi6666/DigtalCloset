@@ -18,11 +18,22 @@ DATABASE_URL = os.getenv(
     "postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus",
 )
 
+
+def parse_cors_allow_origins(raw_value: str | None) -> list[str]:
+    if raw_value is None:
+        return ["*"]
+
+    origins = [origin.strip() for origin in raw_value.split(",") if origin.strip()]
+    return origins or ["*"]
+
+
+CORS_ALLOW_ORIGINS = parse_cors_allow_origins(os.getenv("CORS_ALLOW_ORIGINS"))
+
 app = FastAPI(title="Closet+ API")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=CORS_ALLOW_ORIGINS,
+    allow_credentials="*" not in CORS_ALLOW_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -586,6 +597,11 @@ def init_db() -> None:
 @app.on_event("startup")
 def startup_event() -> None:
     init_db()
+
+
+@app.get("/healthz")
+def healthz() -> dict[str, str]:
+    return {"status": "ok"}
 
 
 @app.get("/api/bootstrap")

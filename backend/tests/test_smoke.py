@@ -697,3 +697,13 @@ class BackendSmokeTests(unittest.TestCase):
             payload_after_clear = backend_main.get_bootstrap("maya@example.com")
 
             self.assertIsNone(payload_after_clear["profile"]["avatarUrl"])
+
+    def test_parse_cors_allow_origins_defaults_to_wildcard(self):
+        self.assertEqual(backend_main.parse_cors_allow_origins(None), ["*"])
+        self.assertEqual(backend_main.parse_cors_allow_origins(""), ["*"])
+
+    def test_parse_cors_allow_origins_splits_csv(self):
+        self.assertEqual(
+            backend_main.parse_cors_allow_origins("https://a.example, https://b.example "),
+            ["https://a.example", "https://b.example"],
+        )
