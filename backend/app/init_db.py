@@ -14,8 +14,23 @@ def init_db() -> None:
                 id SERIAL PRIMARY KEY,
                 username TEXT NOT NULL,
                 email TEXT NOT NULL UNIQUE,
+                phone TEXT,
                 password TEXT NOT NULL,
                 avatar_url TEXT
+            )
+            """,
+        )
+        execute(
+            connection,
+            """
+            CREATE TABLE IF NOT EXISTS verification_codes (
+                id SERIAL PRIMARY KEY,
+                target TEXT NOT NULL,
+                type TEXT NOT NULL,
+                code TEXT NOT NULL,
+                expires_at TIMESTAMP NOT NULL,
+                used BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at TIMESTAMP NOT NULL
             )
             """,
         )
@@ -148,6 +163,11 @@ def init_db() -> None:
         execute(connection, "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
         execute(connection, "ALTER TABLE closet_items ADD COLUMN IF NOT EXISTS score INTEGER")
         execute(connection, "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT")
+        execute(connection, "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT")
+        execute(
+            connection,
+            "CREATE UNIQUE INDEX IF NOT EXISTS users_phone_unique_idx ON users (phone) WHERE phone IS NOT NULL",
+        )
 
         if scalar(connection, "SELECT COUNT(*) FROM settings") == 0:
             execute(

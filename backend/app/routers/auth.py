@@ -18,6 +18,27 @@ class AuthPayload(BaseModel):
     password: str
 
 
+class SendRegisterCodePayload(BaseModel):
+    type: str
+    email: str | None = None
+    phone: str | None = None
+
+
+class RegisterWithCodePayload(BaseModel):
+    type: str
+    email: str | None = None
+    phone: str | None = None
+    code: str
+    password: str
+
+
+class LoginWithCodePayload(BaseModel):
+    type: str
+    email: str | None = None
+    phone: str | None = None
+    code: str
+
+
 @router.post("/login")
 def login(payload: AuthPayload) -> dict[str, Any]:
     with get_db() as connection:
@@ -28,3 +49,34 @@ def login(payload: AuthPayload) -> dict[str, Any]:
 def register(payload: AuthPayload) -> dict[str, Any]:
     with get_db() as connection:
         return auth_service.register_user(connection, payload.username, payload.email, payload.password)
+
+
+@router.post("/send-register-code")
+def send_register_code(payload: SendRegisterCodePayload) -> dict[str, Any]:
+    with get_db() as connection:
+        return auth_service.send_register_code(connection, payload.type, payload.email, payload.phone)
+
+
+@router.post("/register-with-code")
+def register_with_code(payload: RegisterWithCodePayload) -> dict[str, Any]:
+    with get_db() as connection:
+        return auth_service.register_user_with_code(
+            connection,
+            payload.type,
+            payload.email,
+            payload.phone,
+            payload.code,
+            payload.password,
+        )
+
+
+@router.post("/send-login-code")
+def send_login_code(payload: SendRegisterCodePayload) -> dict[str, Any]:
+    with get_db() as connection:
+        return auth_service.send_login_code(connection, payload.type, payload.email, payload.phone)
+
+
+@router.post("/login-with-code")
+def login_with_code(payload: LoginWithCodePayload) -> dict[str, Any]:
+    with get_db() as connection:
+        return auth_service.login_user_with_code(connection, payload.type, payload.email, payload.phone, payload.code)

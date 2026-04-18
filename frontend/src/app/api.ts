@@ -161,8 +161,28 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  sendLoginCode: (payload: { type: "email" | "phone"; email?: string; phone?: string }) =>
+    request<{ ok: boolean; expiresIn: number }>("/api/auth/send-login-code", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  loginWithCode: (payload: { type: "email" | "phone"; email?: string; phone?: string; code: string }) =>
+    request<{ id: number; username: string; email: string; avatarUrl?: string | null; token: string }>("/api/auth/login-with-code", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  sendRegisterCode: (payload: { type: "email" | "phone"; email?: string; phone?: string }) =>
+    request<{ ok: boolean; expiresIn: number }>("/api/auth/send-register-code", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   register: (payload: { username: string; email: string; password: string }) =>
     request<{ id: number; username: string; email: string; avatarUrl?: string | null }>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  registerWithCode: (payload: { type: "email" | "phone"; email?: string; phone?: string; code: string; password: string }) =>
+    request<{ id: number; username: string; email: string; avatarUrl?: string | null }>("/api/auth/register-with-code", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

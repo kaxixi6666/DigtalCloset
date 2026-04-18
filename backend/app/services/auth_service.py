@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+from secrets import randbelow
 from typing import Any
 from uuid import uuid4
 
@@ -7,6 +9,117 @@ from fastapi import HTTPException
 from psycopg import Connection
 
 from app.db import execute, fetch_one
+
+
+VERIFICATION_CODE_TTL_SECONDS = 300
+
+
+def normalize_phone(phone: str) -> str:
+    normalized = "".join(character for character in phone if character.isdigit() or character == "+")
+    if normalized.startswith("+"):
+        normalized = f"+{''.join(character for character in normalized[1:] if character.isdigit())}"
+    else:
+        normalized = "".join(character for character in normalized if character.isdigit())
+    if not normalized:
+        raise HTTPException(status_code=400, detail="Phone is required")
+    return normalized
+
+
+def build_phone_login_email(phone: str) -> str:
+    normalized_digits = normalize_phone(phone).replace("+", "")
+    return f"phone-{normalized_digits}@mock.local"
+
+
+def resolve_verification_target(
+    verification_type: str,
+    email: str | None,
+    phone: str | None,
+) -> tuple[str, str | None, str | None]:
+    if verification_type == "email":
+        if not email or not email.strip():
+            raise HTTPException(status_code=400, detail="Email is required")
+        normalized_email = email.strip().lower()
+        return normalized_email, normalized_email, None
+
+    if verification_type == "phone":
+        if not phone or not phone.strip():
+            raise HTTPException(status_code=400, detail="Phone is required")
+        normalized_phone = normalize_phone(phone)
+        return normalized_phone, build_phone_login_email(normalized_phone), normalized_phone
+
+    raise HTTPException(status_code=400, detail="Invalid verification type")
+
+
+def build_auth_response(user: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": user["id"],
+        "username": user["username"],
+        "email": user["email"],
+        "avatarUrl": user.get("avatar_url"),
+        "token": uuid4().hex,
+    }
+
+
+def issue_verification_code(
+    connection: Connection[Any],
+    verification_type: str,
+    target: str,
+    purpose: str,
+) -> dict[str, Any]:
+    code = f"{randbelow(1_000_000):06d}"
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=VERIFICATION_CODE_TTL_SECONDS)
+    now = datetime.now(timezone.utc)
+
+    execute(
+        connection,
+        "UPDATE verification_codes SET used = TRUE WHERE target = %s AND type = %s AND used = FALSE",
+        (target, verification_type),
+    )
+    execute(
+        connection,
+        """
+        INSERT INTO verification_codes (target, type, code, expires_at, used, created_at)
+        VALUES (%s, %s, %s, %s, FALSE, %s)
+        """,
+        (target, verification_type, code, expires_at, now),
+    )
+
+    if verification_type == "email":
+        print(f"[auth] {purpose} verification code for email {target}: {code}")
+    else:
+        print(f"[auth] mock {purpose} verification code for phone {target}: {code}")
+
+    return {"ok": True, "expiresIn": VERIFICATION_CODE_TTL_SECONDS}
+
+
+def consume_verification_code(
+    connection: Connection[Any],
+    verification_type: str,
+    target: str,
+    code: str,
+) -> dict[str, Any]:
+    verification = fetch_one(
+        connection,
+        """
+        SELECT id, target, type, code, expires_at, used, created_at
+        FROM verification_codes
+        WHERE target = %s AND type = %s AND used = FALSE
+        ORDER BY created_at DESC
+        LIMIT 1
+        """,
+        (target, verification_type),
+    )
+    if not verification or verification["code"] != code.strip():
+        raise HTTPException(status_code=400, detail="Invalid verification code")
+
+    expires_at = verification["expires_at"]
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Verification code expired")
+
+    execute(connection, "UPDATE verification_codes SET used = TRUE WHERE id = %s", (verification["id"],))
+    return verification
 
 
 def resolve_user(connection: Connection[Any], email: str | None) -> dict[str, Any] | None:
@@ -32,13 +145,7 @@ def login_user(connection: Connection[Any], email: str, password: str) -> dict[s
     )
     if not user:
         raise HTTPException(status_code=401, detail="Invalid credentials")
-    return {
-        "id": user["id"],
-        "username": user["username"],
-        "email": user["email"],
-        "avatarUrl": user.get("avatar_url"),
-        "token": uuid4().hex,
-    }
+    return build_auth_response(user)
 
 
 def register_user(
@@ -67,3 +174,88 @@ def register_user(
         "email": user["email"],
         "avatarUrl": user.get("avatar_url"),
     }
+
+
+def send_register_code(
+    connection: Connection[Any],
+    register_type: str,
+    email: str | None,
+    phone: str | None,
+) -> dict[str, Any]:
+    target, resolved_email, resolved_phone = resolve_verification_target(register_type, email, phone)
+
+    if resolved_phone:
+        existing = fetch_one(connection, "SELECT id FROM users WHERE phone = %s", (resolved_phone,))
+        if existing:
+            raise HTTPException(status_code=400, detail="Phone already registered")
+    else:
+        existing = fetch_one(connection, "SELECT id FROM users WHERE email = %s", (resolved_email,))
+        if existing:
+            raise HTTPException(status_code=400, detail="Email already registered")
+
+    return issue_verification_code(connection, register_type, target, "register")
+
+
+def register_user_with_code(
+    connection: Connection[Any],
+    register_type: str,
+    email: str | None,
+    phone: str | None,
+    code: str,
+    password: str,
+) -> dict[str, Any]:
+    if not password.strip():
+        raise HTTPException(status_code=400, detail="Password is required")
+
+    target, resolved_email, resolved_phone = resolve_verification_target(register_type, email, phone)
+    consume_verification_code(connection, register_type, target, code)
+
+    if resolved_phone:
+        existing = fetch_one(connection, "SELECT id FROM users WHERE phone = %s", (resolved_phone,))
+        if existing:
+            raise HTTPException(status_code=400, detail="Phone already registered")
+    result = register_user(connection, None, resolved_email, password)
+
+    if resolved_phone:
+        execute(connection, "UPDATE users SET phone = %s WHERE id = %s", (resolved_phone, result["id"]))
+    return result
+
+
+def send_login_code(
+    connection: Connection[Any],
+    login_type: str,
+    email: str | None,
+    phone: str | None,
+) -> dict[str, Any]:
+    target, resolved_email, resolved_phone = resolve_verification_target(login_type, email, phone)
+
+    if resolved_phone:
+        existing = fetch_one(connection, "SELECT id FROM users WHERE phone = %s", (resolved_phone,))
+        if not existing:
+            raise HTTPException(status_code=404, detail="User not found")
+    else:
+        existing = fetch_one(connection, "SELECT id FROM users WHERE email = %s", (resolved_email,))
+        if not existing:
+            raise HTTPException(status_code=404, detail="User not found")
+
+    return issue_verification_code(connection, login_type, target, "login")
+
+
+def login_user_with_code(
+    connection: Connection[Any],
+    login_type: str,
+    email: str | None,
+    phone: str | None,
+    code: str,
+) -> dict[str, Any]:
+    target, resolved_email, resolved_phone = resolve_verification_target(login_type, email, phone)
+    consume_verification_code(connection, login_type, target, code)
+
+    if resolved_phone:
+        user = fetch_one(connection, "SELECT id, username, email, avatar_url FROM users WHERE phone = %s", (resolved_phone,))
+    else:
+        user = fetch_one(connection, "SELECT id, username, email, avatar_url FROM users WHERE email = %s", (resolved_email,))
+
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    return build_auth_response(user)
