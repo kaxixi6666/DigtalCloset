@@ -8,7 +8,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from app.db import execute, fetch_all, fetch_one, get_db, scalar
+from app.db import execute, fetch_one, get_db
 from app.init_db import init_db
 from app.routers.auth import AuthPayload, login, register, router as auth_router
 from app.routers.items import (
@@ -25,7 +25,16 @@ from app.routers.items import (
     sell_item,
     update_item,
 )
+from app.routers.marketplace import (
+    MarketplaceMessageCreate,
+    create_marketplace_message,
+    get_marketplace_listing,
+    get_marketplace_messages,
+    router as marketplace_router,
+    toggle_marketplace_favorite,
+)
 from app.services.auth_service import require_user
+from app.services.bootstrap_service import fetch_bootstrap
 from app.services.item_service import parse_item, parse_listing
 
 
@@ -49,6 +58,7 @@ app.add_middleware(
 )
 app.include_router(auth_router)
 app.include_router(items_router)
+app.include_router(marketplace_router)
 
 
 class OutfitCreate(BaseModel):
@@ -61,10 +71,6 @@ class MessageCreate(BaseModel):
     sender: str
 
 
-class MarketplaceMessageCreate(BaseModel):
-    text: str
-
-
 class LanguageUpdate(BaseModel):
     language: str
 
@@ -72,103 +78,6 @@ class LanguageUpdate(BaseModel):
 class ProfileAvatarUpdate(BaseModel):
     avatar_url: str | None = None
     avatarUrl: str | None = None
-
-
-def parse_marketplace_message(row: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "id": str(row["id"]),
-        "listingId": row["listing_id"],
-        "authorUserId": row["user_id"],
-        "authorName": row["username"],
-        "text": row["text"],
-        "createdAt": row["created_at"],
-    }
-
-
-def fetch_bootstrap(connection: Any, user: dict[str, Any]) -> dict[str, Any]:
-    items = [
-        parse_item(row)
-        for row in fetch_all(
-            connection,
-            "SELECT * FROM closet_items WHERE user_id = %s ORDER BY created_at DESC",
-            (user["id"],),
-        )
-    ]
-    listings = [
-        parse_listing(row)
-        for row in fetch_all(
-            connection,
-            """
-            SELECT l.*, (mf.user_id IS NOT NULL) AS viewer_is_favorite
-            FROM marketplace_listings l
-            LEFT JOIN marketplace_favorites mf
-                ON mf.listing_id = l.id AND mf.user_id = %s
-            ORDER BY l.created_at DESC
-            """,
-            (user["id"],),
-        )
-    ]
-    outfits: list[dict[str, Any]] = []
-    for outfit in fetch_all(
-        connection,
-        "SELECT * FROM outfits WHERE user_id = %s ORDER BY created_at DESC",
-        (user["id"],),
-    ):
-        item_ids = [
-            row["item_id"]
-            for row in fetch_all(
-                connection,
-                "SELECT item_id FROM outfit_items WHERE outfit_id = %s ORDER BY id ASC",
-                (outfit["id"],),
-            )
-        ]
-        outfits.append(
-            {
-                "id": outfit["id"],
-                "name": outfit["name"],
-                "itemIds": item_ids,
-                "createdDate": outfit["created_date"],
-            }
-        )
-    messages = [
-        {
-            "id": str(row["id"]),
-            "text": row["text"],
-            "sender": row["sender"],
-            "createdAt": row["created_at"],
-        }
-        for row in fetch_all(
-            connection,
-            "SELECT * FROM chat_messages WHERE user_id = %s ORDER BY id ASC",
-            (user["id"],),
-        )
-    ]
-    settings = fetch_one(connection, "SELECT language FROM settings WHERE id = %s", (user["id"],))
-    listing_count = scalar(connection, "SELECT COUNT(*) FROM marketplace_listings WHERE user_id = %s", (user["id"],))
-    marketplace_favorite_count = scalar(
-        connection,
-        "SELECT COUNT(*) FROM marketplace_favorites WHERE user_id = %s",
-        (user["id"],),
-    )
-
-    return {
-        "items": items,
-        "marketplaceItems": listings,
-        "outfits": outfits,
-        "messages": messages,
-        "profile": {
-            "id": user["id"],
-            "username": user["username"],
-            "email": user["email"],
-            "avatarUrl": user.get("avatar_url"),
-            "totalItems": len(items),
-            "listings": listing_count or 0,
-            "favorites": len([item for item in items if item["isFavorite"]]) + (marketplace_favorite_count or 0),
-        },
-        "settings": {
-            "language": settings["language"] if settings else "en",
-        },
-    }
 
 
 @app.on_event("startup")
@@ -186,129 +95,6 @@ def get_bootstrap(x_closet_user_email: str | None = Header(default=None)) -> dic
     with get_db() as connection:
         user = require_user(connection, x_closet_user_email)
         return fetch_bootstrap(connection, user)
-
-
-@app.post("/api/marketplace/{listing_id}/favorite")
-def toggle_marketplace_favorite(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
-    with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
-        listing = fetch_one(
-            connection,
-            "SELECT id FROM marketplace_listings WHERE id = %s",
-            (listing_id,),
-        )
-        if not listing:
-            raise HTTPException(status_code=404, detail="Listing not found")
-        favorite = fetch_one(
-            connection,
-            "SELECT id FROM marketplace_favorites WHERE user_id = %s AND listing_id = %s",
-            (user["id"], listing_id),
-        )
-        if favorite:
-            execute(
-                connection,
-                "DELETE FROM marketplace_favorites WHERE user_id = %s AND listing_id = %s",
-                (user["id"], listing_id),
-            )
-        else:
-            execute(
-                connection,
-                "INSERT INTO marketplace_favorites (user_id, listing_id, created_at) VALUES (%s, %s, %s)",
-                (user["id"], listing_id, datetime.utcnow()),
-            )
-        row = fetch_one(
-            connection,
-            """
-            SELECT l.*, (mf.user_id IS NOT NULL) AS viewer_is_favorite
-            FROM marketplace_listings l
-            LEFT JOIN marketplace_favorites mf
-                ON mf.listing_id = l.id AND mf.user_id = %s
-            WHERE l.id = %s
-            """,
-            (user["id"], listing_id),
-        )
-        return parse_listing(row)
-
-
-@app.get("/api/marketplace/{listing_id}")
-def get_marketplace_listing(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
-    with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
-        row = fetch_one(
-            connection,
-            """
-            SELECT
-                l.*,
-                (mf.user_id IS NOT NULL) AS viewer_is_favorite,
-                COALESCE(i.purchase_date, '') AS purchase_date,
-                COALESCE(i.wear_count, 0) AS wear_count
-            FROM marketplace_listings l
-            LEFT JOIN closet_items i ON i.id = l.item_id
-            LEFT JOIN marketplace_favorites mf
-                ON mf.listing_id = l.id AND mf.user_id = %s
-            WHERE l.id = %s
-            """,
-            (user["id"], listing_id),
-        )
-        if not row:
-            raise HTTPException(status_code=404, detail="Listing not found")
-        listing = parse_listing(row)
-        listing["purchaseDate"] = row["purchase_date"]
-        listing["wearCount"] = row["wear_count"]
-        return listing
-
-
-@app.get("/api/marketplace/{listing_id}/messages")
-def get_marketplace_messages(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> list[dict[str, Any]]:
-    with get_db() as connection:
-        require_user(connection, x_closet_user_email)
-        listing = fetch_one(connection, "SELECT id FROM marketplace_listings WHERE id = %s", (listing_id,))
-        if not listing:
-            raise HTTPException(status_code=404, detail="Listing not found")
-        return [
-            parse_marketplace_message(row)
-            for row in fetch_all(
-                connection,
-                """
-                SELECT m.id, m.listing_id, m.user_id, m.text, m.created_at, u.username
-                FROM marketplace_messages m
-                JOIN users u ON u.id = m.user_id
-                WHERE m.listing_id = %s
-                ORDER BY m.id ASC
-                """,
-                (listing_id,),
-            )
-        ]
-
-
-@app.post("/api/marketplace/{listing_id}/messages")
-def create_marketplace_message(
-    listing_id: str,
-    payload: MarketplaceMessageCreate,
-    x_closet_user_email: str | None = Header(default=None),
-) -> dict[str, Any]:
-    with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
-        listing = fetch_one(connection, "SELECT id FROM marketplace_listings WHERE id = %s", (listing_id,))
-        if not listing:
-            raise HTTPException(status_code=404, detail="Listing not found")
-        row = fetch_one(
-            connection,
-            """
-            INSERT INTO marketplace_messages (listing_id, user_id, text, created_at)
-            VALUES (%s, %s, %s, %s)
-            RETURNING id, listing_id, user_id, text, created_at
-            """,
-            (listing_id, user["id"], payload.text, datetime.utcnow()),
-        )
-        return {
-            "id": str(row["id"]),
-            "listingId": row["listing_id"],
-            "authorUserId": row["user_id"],
-            "authorName": user["username"],
-            "text": row["text"],
-            "createdAt": row["created_at"],
-        }
 
 
 @app.post("/api/outfits")

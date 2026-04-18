@@ -82,7 +82,8 @@ spec.loader.exec_module(backend_main)
 
 from app.routers import auth as auth_router_module
 from app.routers import items as items_router_module
-from app.services import auth_service, item_service
+from app.routers import marketplace as marketplace_router_module
+from app.services import auth_service, item_service, marketplace_service
 
 
 class FakeDB:
@@ -514,8 +515,17 @@ class BackendSmokeTests(unittest.TestCase):
                 uuid4=fake_uuid4,
             )
         )
+        stack.enter_context(
+            patch.multiple(
+                marketplace_service,
+                fetch_one=fake_fetch_one,
+                fetch_all=lambda _connection, query, params=(): [],
+                execute=fake_execute,
+            )
+        )
         stack.enter_context(patch.multiple(auth_router_module, get_db=fake_get_db))
         stack.enter_context(patch.multiple(items_router_module, get_db=fake_get_db))
+        stack.enter_context(patch.multiple(marketplace_router_module, get_db=fake_get_db))
         return stack
 
     def test_flow_a_add_item_save_then_visible_in_clothing_list(self):
