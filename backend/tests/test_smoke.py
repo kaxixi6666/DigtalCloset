@@ -301,6 +301,7 @@ class BackendSmokeTests(unittest.TestCase):
                     currency,
                     season,
                     purchase_date,
+                    wear_count,
                     item_id,
                     user_id,
                 ) = params
@@ -316,6 +317,7 @@ class BackendSmokeTests(unittest.TestCase):
                             "currency": currency,
                             "season": season,
                             "purchase_date": purchase_date,
+                            "wear_count": wear_count,
                         }
                     )
                 return
