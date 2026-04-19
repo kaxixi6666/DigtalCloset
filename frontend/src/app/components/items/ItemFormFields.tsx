@@ -1,12 +1,16 @@
-import { useRef, useState } from "react";
-import { CalendarDays, Camera, ChevronDown, Image as ImageIcon, ImagePlus } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { CalendarDays, Camera, ChevronDown, Image as ImageIcon, ImagePlus, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { getAuthUserEmail } from "../../auth";
 import { useI18n } from "../../i18n";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { fileToCompressedDataUrl } from "./item-image";
 
 export const itemCategories = ["Tops", "Bottoms", "Dresses", "Shoes", "Outerwear", "Accessories"];
 export const itemSeasons = ["Spring", "Summer", "Autumn", "Winter"];
 export const itemCurrencies = ["JPY", "RMB", "USD", "EUR", "THB"];
+const CUSTOM_CATEGORY_STORAGE_KEY = "closet-plus-custom-categories";
 
 export interface ItemFormState {
   name: string;
@@ -37,6 +41,28 @@ function getLocalizedSeasonLabel(season: string, t: (key: string) => string) {
   return season;
 }
 
+function getCustomCategoryStorageKey() {
+  const userEmail = getAuthUserEmail()?.trim().toLowerCase();
+  return userEmail ? `${CUSTOM_CATEGORY_STORAGE_KEY}:${userEmail}` : CUSTOM_CATEGORY_STORAGE_KEY;
+}
+
+function loadCustomCategories() {
+  const stored = localStorage.getItem(getCustomCategoryStorageKey());
+  if (!stored) return [] as string[];
+
+  try {
+    const parsed = JSON.parse(stored);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0);
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomCategories(categories: string[]) {
+  localStorage.setItem(getCustomCategoryStorageKey(), JSON.stringify(categories));
+}
+
 export function ItemFormFields({
   value,
   onChange,
@@ -51,14 +77,37 @@ export function ItemFormFields({
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const batchGalleryInputRef = useRef<HTMLInputElement | null>(null);
   const [isUploadModeOpen, setIsUploadModeOpen] = useState(false);
-  const localizedCategories = [
-    { value: "Tops", label: t("categoryTops") },
-    { value: "Bottoms", label: t("categoryBottoms") },
-    { value: "Dresses", label: t("categoryDresses") },
-    { value: "Shoes", label: t("categoryShoes") },
-    { value: "Outerwear", label: t("categoryOuterwear") },
-    { value: "Accessories", label: t("categoryAccessories") },
-  ] as const;
+  const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
+  const [isCustomCategoryDialogOpen, setIsCustomCategoryDialogOpen] = useState(false);
+  const [customCategoryInput, setCustomCategoryInput] = useState("");
+  const [customCategories, setCustomCategories] = useState<string[]>(() => loadCustomCategories());
+  const localizedCategories = useMemo(
+    () =>
+      [
+        { value: "Tops", label: t("categoryTops") },
+        { value: "Bottoms", label: t("categoryBottoms") },
+        { value: "Dresses", label: t("categoryDresses") },
+        { value: "Shoes", label: t("categoryShoes") },
+        { value: "Outerwear", label: t("categoryOuterwear") },
+        { value: "Accessories", label: t("categoryAccessories") },
+      ] as const,
+    [t],
+  );
+  const allCategoryOptions = useMemo(() => {
+    const builtInValues = new Set(localizedCategories.map((entry) => entry.value));
+    const uniqueCustomCategories = customCategories.filter((entry, index, source) => source.indexOf(entry) === index);
+    const extraCurrentValue =
+      value.category && !builtInValues.has(value.category as (typeof itemCategories)[number]) && !uniqueCustomCategories.includes(value.category)
+        ? [value.category]
+        : [];
+
+    return [
+      { value: "", label: t("emptyOption"), isCustom: false },
+      ...localizedCategories.map((entry) => ({ ...entry, isCustom: false })),
+      ...uniqueCustomCategories.map((entry) => ({ value: entry, label: entry, isCustom: true })),
+      ...extraCurrentValue.map((entry) => ({ value: entry, label: entry, isCustom: true })),
+    ];
+  }, [customCategories, localizedCategories, t, value.category]);
   const localizedColors = [
     { name: "Beige", label: t("colorBeige"), value: "#d8c7b3" },
     { name: "White", label: t("colorWhite"), value: "#f5f3ee" },
@@ -101,6 +150,20 @@ export function ItemFormFields({
     event.target.value = "";
     if (files.length === 0) return;
     void onBatchFilesSelected?.(files);
+  };
+
+  const selectedCategoryLabel = allCategoryOptions.find((entry) => entry.value === value.category)?.label ?? t("emptyOption");
+
+  const handleCustomCategorySave = () => {
+    const normalizedValue = customCategoryInput.trim();
+    if (!normalizedValue) return;
+
+    const nextCategories = customCategories.includes(normalizedValue) ? customCategories : [...customCategories, normalizedValue];
+    setCustomCategories(nextCategories);
+    saveCustomCategories(nextCategories);
+    onChange({ ...value, category: normalizedValue });
+    setCustomCategoryInput("");
+    setIsCustomCategoryDialogOpen(false);
   };
 
   return (
@@ -175,21 +238,50 @@ export function ItemFormFields({
 
         <label className="grid gap-2">
           <span className="text-sm font-medium text-stone-700">{t("category")}</span>
-          <div className="relative">
-            <select
-              value={value.category}
-              onChange={(event) => onChange({ ...value, category: event.target.value })}
-              className="w-full appearance-none rounded-[18px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5 text-sm text-stone-900 outline-none"
-            >
-              <option value="">{t("emptyOption")}</option>
-              {localizedCategories.map((entry) => (
-                <option key={entry.value} value={entry.value}>
-                  {entry.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-          </div>
+          <Popover open={isCategoryPickerOpen} onOpenChange={setIsCategoryPickerOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="flex w-full items-center justify-between rounded-[18px] border border-stone-200 bg-white px-4 py-3.5 text-sm text-stone-900 outline-none"
+              >
+                <span>{selectedCategoryLabel}</span>
+                <ChevronDown className="h-4 w-4 text-stone-400" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" sideOffset={8} className="w-[var(--radix-popover-trigger-width)] rounded-[18px] border border-stone-200 bg-white p-2 shadow-[0_14px_36px_rgba(43,37,28,0.12)]">
+              <div className="grid gap-1">
+                {allCategoryOptions.map((entry) => (
+                  <button
+                    key={entry.value || "__empty__"}
+                    type="button"
+                    onClick={() => {
+                      onChange({ ...value, category: entry.value });
+                      setIsCategoryPickerOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-[12px] px-3 py-2.5 text-left text-sm ${
+                      value.category === entry.value ? "bg-[#f0ebe3] text-stone-900" : "bg-white text-stone-700 hover:bg-[#f7f4ef]"
+                    }`}
+                  >
+                    <span>{entry.label}</span>
+                    {entry.isCustom && <span className="text-xs text-stone-400">{t("customCategoryBadge")}</span>}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2 border-t border-stone-100 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCategoryPickerOpen(false);
+                    setIsCustomCategoryDialogOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[12px] bg-white px-3 py-2.5 text-left text-sm font-medium text-stone-900 hover:bg-[#f7f4ef]"
+                >
+                  <Plus className="h-4 w-4" />
+                  {t("customCategoryAction")}
+                </button>
+              </div>
+            </PopoverContent>
+          </Popover>
         </label>
 
         <div>
@@ -323,6 +415,41 @@ export function ItemFormFields({
           </div>
         </div>
       )}
+
+      <Dialog open={isCustomCategoryDialogOpen} onOpenChange={setIsCustomCategoryDialogOpen}>
+        <DialogContent className="rounded-[24px] border-stone-200 bg-white p-5 sm:max-w-md">
+          <DialogHeader className="gap-2 text-left">
+            <DialogTitle className="text-lg font-semibold text-stone-900">{t("customCategoryAction")}</DialogTitle>
+            <DialogDescription className="text-sm text-stone-500">{t("customCategoryPrompt")}</DialogDescription>
+          </DialogHeader>
+          <input
+            value={customCategoryInput}
+            onChange={(event) => setCustomCategoryInput(event.target.value)}
+            placeholder={t("customCategoryPlaceholder")}
+            className="rounded-[18px] border border-stone-200 bg-white px-4 py-3.5 text-sm text-stone-900 outline-none"
+          />
+          <DialogFooter className="mt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setCustomCategoryInput("");
+                setIsCustomCategoryDialogOpen(false);
+              }}
+              className="rounded-[18px] border border-stone-200 bg-white px-4 py-3 text-sm font-semibold text-stone-900"
+            >
+              {t("cancel")}
+            </button>
+            <button
+              type="button"
+              disabled={!customCategoryInput.trim()}
+              onClick={handleCustomCategorySave}
+              className="rounded-[18px] bg-[#a9c8b5] px-4 py-3 text-sm font-semibold text-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {t("save")}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
