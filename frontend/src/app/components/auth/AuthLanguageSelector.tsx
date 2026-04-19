@@ -19,21 +19,21 @@ export function AuthLanguageSelector() {
   );
 
   return (
-    <div className="relative">
+    <div className="relative ml-auto w-[90px]">
       <button
         type="button"
         aria-label={t("auth.language")}
         aria-expanded={isOpen}
         aria-haspopup="menu"
         onClick={() => setIsOpen((current) => !current)}
-        className="ml-auto flex h-9 min-w-[106px] items-center justify-end gap-1.5 rounded-2xl bg-stone-50/80 px-3 text-[13px] font-medium text-slate-500 outline-none transition hover:bg-stone-100 focus-visible:ring-2 focus-visible:ring-[#dbe7df]"
+        className="flex h-[36px] w-[90px] items-center justify-end gap-1.5 rounded-2xl border border-black/5 bg-stone-50/80 px-2.5 text-[13px] font-medium text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none transition hover:bg-stone-100 focus-visible:ring-2 focus-visible:ring-[#dbe7df]"
       >
         <Globe className="h-3.5 w-3.5 text-slate-400" />
-        <span>{languageLabels[language]}</span>
+        <span className="truncate text-right leading-none">{languageLabels[language]}</span>
       </button>
 
       {isOpen ? (
-        <div className="absolute right-0 top-full z-50 mt-2 w-[124px] rounded-[28px] border border-slate-200/80 bg-white p-2 shadow-[0_10px_30px_rgba(15,23,42,0.08)]">
+        <div className="absolute right-0 top-full z-50 mt-2 w-[116px] max-h-40 overflow-y-auto rounded-[24px] border border-slate-200/80 bg-white p-2 shadow-[0_10px_30px_rgba(15,23,42,0.08)]">
           <div role="menu" aria-label={t("auth.language")} className="grid gap-1">
             {languages.map((entry) => (
               <button
@@ -45,7 +45,7 @@ export function AuthLanguageSelector() {
                   setLanguage(entry);
                   setIsOpen(false);
                 }}
-                className={`rounded-2xl px-4 py-2.5 text-left text-[13px] font-medium outline-none transition ${
+                className={`rounded-2xl px-3 py-2.5 text-right text-[13px] font-medium outline-none transition ${
                   language === entry
                     ? "bg-stone-100 text-slate-900"
                     : "text-slate-600 hover:bg-stone-50 hover:text-slate-900"
