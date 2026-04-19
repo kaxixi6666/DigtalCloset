@@ -13,6 +13,7 @@ import { PremiumScreen } from "./components/screens/PremiumScreen";
 import { LoginScreen } from "./components/screens/LoginScreen";
 import { RegisterScreen } from "./components/screens/RegisterScreen";
 import { MarketplaceDetailScreen } from "./components/screens/MarketplaceDetailScreen";
+import { ProfileEditScreen } from "./components/screens/ProfileEditScreen";
 import { hasAuthSession } from "./auth";
 
 const routerBasename = import.meta.env.BASE_URL;
@@ -61,6 +62,10 @@ export const router = createBrowserRouter([
       {
         path: "/add-item",
         Component: AddItemScreen,
+      },
+      {
+        path: "/profile/edit",
+        Component: ProfileEditScreen,
       },
       {
         path: "/marketplace/:listingId",
