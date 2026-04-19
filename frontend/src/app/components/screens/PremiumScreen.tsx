@@ -7,7 +7,6 @@ import type { MembershipInfo } from "../../types";
 
 export function PremiumScreen() {
   const navigate = useNavigate();
-  const { t } = useI18n();
   const [membership, setMembership] = useState<MembershipInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
