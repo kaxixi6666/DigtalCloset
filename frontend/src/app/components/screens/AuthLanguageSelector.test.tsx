@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../../i18n";
@@ -12,7 +12,7 @@ vi.mock("../../app-data", () => ({
 }));
 
 describe("auth language switcher", () => {
-  it("switches auth copy immediately and persists across auth routes", () => {
+  it("switches auth copy immediately and persists across auth routes", async () => {
     const storage = new Map<string, string>();
     const localStorageMock = {
       getItem: (key: string) => storage.get(key) ?? null,
@@ -39,14 +39,15 @@ describe("auth language switcher", () => {
 
     expect(screen.getByRole("button", { name: "Sign In" })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Language"), { target: { value: "ja" } });
+    fireEvent.click(screen.getByLabelText("Language"));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "日本語" }));
 
-    expect(screen.getByRole("button", { name: "ログイン" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "ログイン" })).toBeInTheDocument());
     expect(localStorage.getItem("closet-plus-language")).toBe("ja");
 
     fireEvent.click(screen.getByRole("link", { name: "登録" }));
 
-    expect(screen.getByRole("button", { name: "アカウント作成" })).toBeInTheDocument();
-    expect(screen.getByLabelText("言語")).toHaveValue("ja");
+    await waitFor(() => expect(screen.getByRole("button", { name: "アカウント作成" })).toBeInTheDocument());
+    expect(screen.getByLabelText("言語")).toHaveTextContent("日本語");
   });
 });

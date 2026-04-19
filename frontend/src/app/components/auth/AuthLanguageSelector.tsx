@@ -1,15 +1,17 @@
-import { useMemo } from "react";
+import { Globe } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useI18n, type SupportedLanguage } from "../../i18n";
 
-const languages: SupportedLanguage[] = ["ja", "zh", "en", "th"];
+const languages: SupportedLanguage[] = ["zh", "en", "ja", "th"];
 
 export function AuthLanguageSelector() {
   const { language, setLanguage, t } = useI18n();
+  const [isOpen, setIsOpen] = useState(false);
 
   const languageLabels = useMemo<Record<SupportedLanguage, string>>(
     () => ({
       zh: t("languageZh"),
-      en: t("languageEn"),
+      en: "EN",
       ja: t("languageJa"),
       th: t("languageTh"),
     }),
@@ -17,20 +19,44 @@ export function AuthLanguageSelector() {
   );
 
   return (
-    <label className="ml-auto grid gap-1 text-left">
-      <span className="text-xs font-medium text-stone-500">{t("auth.language")}</span>
-      <select
+    <div className="relative">
+      <button
+        type="button"
         aria-label={t("auth.language")}
-        value={language}
-        onChange={(event) => setLanguage(event.target.value as SupportedLanguage)}
-        className="min-h-10 rounded-[8px] border border-stone-200 bg-[#fcfbf8] px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-[#9fc1b0] focus:ring-2 focus:ring-[#d7e6de]"
+        aria-expanded={isOpen}
+        aria-haspopup="menu"
+        onClick={() => setIsOpen((current) => !current)}
+        className="flex h-10 w-full items-center justify-end gap-2 rounded-xl px-3 text-sm font-medium text-slate-500 outline-none transition hover:bg-stone-50 focus-visible:ring-2 focus-visible:ring-[#dbe7df]"
       >
-        {languages.map((entry) => (
-          <option key={entry} value={entry}>
-            {languageLabels[entry]}
-          </option>
-        ))}
-      </select>
-    </label>
+        <Globe className="h-4 w-4 text-slate-400" />
+        <span>{languageLabels[language]}</span>
+      </button>
+
+      {isOpen ? (
+        <div className="absolute right-0 top-full z-50 mt-2 w-[140px] rounded-3xl border border-slate-200/80 bg-white p-2 shadow-[0_10px_30px_rgba(15,23,42,0.08)]">
+          <div role="menu" aria-label={t("auth.language")} className="grid gap-1">
+            {languages.map((entry) => (
+              <button
+                key={entry}
+                type="button"
+                role="menuitemradio"
+                aria-checked={language === entry}
+                onClick={() => {
+                  setLanguage(entry);
+                  setIsOpen(false);
+                }}
+                className={`rounded-2xl px-4 py-3 text-left text-[15px] font-medium outline-none transition ${
+                  language === entry
+                    ? "bg-stone-100 text-slate-900"
+                    : "text-slate-600 hover:bg-stone-50 hover:text-slate-900"
+                }`}
+              >
+                {languageLabels[entry]}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
