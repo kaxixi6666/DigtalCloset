@@ -153,29 +153,30 @@ export function RegisterScreen() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f5f1ea] px-4 py-8">
-      <div className="w-full max-w-[420px] rounded-[28px] border border-stone-200/80 bg-white p-7 shadow-[0_20px_60px_rgba(43,37,28,0.10)]">
+    <div className="flex min-h-screen items-center justify-center bg-stone-100 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="w-full max-w-[1080px] rounded-[40px] border border-black/5 bg-white px-6 py-7 shadow-[0_18px_50px_rgba(15,23,42,0.06)] sm:px-10 sm:py-10 lg:px-16 lg:py-14">
         <div className="flex justify-end">
           <AuthLanguageSelector />
         </div>
 
-        <div className="text-center">
-          <p className="text-[32px] font-semibold tracking-[-0.04em] text-stone-900">Closet+</p>
-          <p className="mt-2 text-sm text-stone-500">{t("registerSubtitle")}</p>
+        <div className="mx-auto mt-10 max-w-3xl text-center sm:mt-14">
+          <p className="text-[52px] font-bold tracking-[-0.05em] text-stone-950 sm:text-[72px]">Closet+</p>
+          <p className="mt-4 text-[28px] font-medium text-slate-500 sm:text-[34px]">{t("registerTitle")}</p>
+          <p className="mt-3 text-lg text-slate-400 sm:text-[22px]">{t("registerSubtitle")}</p>
         </div>
 
-        <form className="mt-8 grid gap-4" onSubmit={handleSubmit}>
-          <div className="grid grid-cols-2 gap-2">
+        <form className="mx-auto mt-10 grid max-w-[880px] gap-6 sm:mt-12" onSubmit={handleSubmit}>
+          <div className="grid grid-cols-2 gap-0 rounded-[28px] bg-stone-100 p-1.5 shadow-inner shadow-stone-200/60">
             <button
               type="button"
               onClick={() => {
                 setRegisterMode("email");
                 clearTargetStatus();
               }}
-              className={`rounded-[8px] border px-4 py-3 text-sm font-semibold ${
+              className={`rounded-[24px] px-4 py-4 text-lg font-semibold transition ${
                 registerMode === "email"
-                  ? "border-[#a9c8b5] bg-[#eef4ef] text-stone-900"
-                  : "border-stone-200 bg-[#fcfbf8] text-stone-700"
+                  ? "bg-white text-slate-900 shadow-[0_2px_10px_rgba(15,23,42,0.08)]"
+                  : "text-slate-500"
               }`}
             >
               {t("auth.emailRegister")}
@@ -186,21 +187,21 @@ export function RegisterScreen() {
                 setRegisterMode("phone");
                 clearTargetStatus();
               }}
-              className={`rounded-[8px] border px-4 py-3 text-sm font-semibold ${
+              className={`rounded-[24px] px-4 py-4 text-lg font-semibold transition ${
                 registerMode === "phone"
-                  ? "border-[#a9c8b5] bg-[#eef4ef] text-stone-900"
-                  : "border-stone-200 bg-[#fcfbf8] text-stone-700"
+                  ? "bg-white text-slate-900 shadow-[0_2px_10px_rgba(15,23,42,0.08)]"
+                  : "text-slate-500"
               }`}
             >
               {t("auth.phoneRegister")}
             </button>
           </div>
 
-          <label className="grid gap-2">
-            <span className="text-sm font-medium text-stone-700">
+          <label className="grid gap-3">
+            <span className="text-xl font-semibold text-slate-700">
               {registerMode === "email" ? t("auth.email") : t("auth.phone")}
             </span>
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
               <input
                 aria-label={registerMode === "email" ? t("auth.email") : t("auth.phone")}
                 type={registerMode === "email" ? "email" : "tel"}
@@ -215,13 +216,13 @@ export function RegisterScreen() {
                   if (sendCodeError) setSendCodeError("");
                   if (sendCodeSuccess) setSendCodeSuccess("");
                 }}
-                className="rounded-[8px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5 text-sm text-stone-900 outline-none transition focus:border-[#9fc1b0] focus:ring-2 focus:ring-[#d7e6de]"
+                className="h-20 rounded-[28px] border border-stone-200 bg-stone-50 px-8 text-[20px] text-slate-900 outline-none transition focus:border-[#9fc1b0] focus:ring-2 focus:ring-[#d7e6de]"
               />
               <button
                 type="button"
                 disabled={isSendingCode || countdown > 0}
                 onClick={handleSendCode}
-                className="rounded-[8px] border border-stone-200 bg-white px-4 py-3 text-sm font-semibold text-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+                className="h-20 rounded-[28px] border border-stone-200 bg-white px-6 text-base font-semibold text-slate-900 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {countdown > 0 ? t("auth.resendIn", { seconds: countdown }) : t("auth.sendCode")}
               </button>
@@ -234,8 +235,8 @@ export function RegisterScreen() {
             ) : null}
           </label>
 
-          <label className="grid gap-2">
-            <span className="text-sm font-medium text-stone-700">{t("auth.verificationCode")}</span>
+          <label className="grid gap-3">
+            <span className="text-xl font-semibold text-slate-700">{t("auth.verificationCode")}</span>
             <input
               aria-label={t("auth.verificationCode")}
               value={verificationCode}
@@ -243,13 +244,13 @@ export function RegisterScreen() {
                 setVerificationCode(event.target.value);
                 if (verificationCodeError) setVerificationCodeError("");
               }}
-              className="rounded-[8px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5 text-sm text-stone-900 outline-none transition focus:border-[#9fc1b0] focus:ring-2 focus:ring-[#d7e6de]"
+              className="h-20 rounded-[28px] border border-stone-200 bg-stone-50 px-8 text-[20px] text-slate-900 outline-none transition focus:border-[#9fc1b0] focus:ring-2 focus:ring-[#d7e6de]"
             />
             {verificationCodeError ? <span className="text-sm text-red-500">{verificationCodeError}</span> : null}
           </label>
 
-          <label className="grid gap-2">
-            <span className="text-sm font-medium text-stone-700">{t("auth.password")}</span>
+          <label className="grid gap-3">
+            <span className="text-xl font-semibold text-slate-700">{t("auth.password")}</span>
             <input
               aria-label={t("auth.password")}
               type="password"
@@ -258,13 +259,13 @@ export function RegisterScreen() {
                 setPassword(event.target.value);
                 if (passwordError) setPasswordError("");
               }}
-              className="rounded-[18px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5 text-sm text-stone-900 outline-none transition focus:border-[#9fc1b0] focus:ring-2 focus:ring-[#d7e6de]"
+              className="h-20 rounded-[28px] border border-stone-200 bg-stone-50 px-8 text-[20px] text-slate-900 outline-none transition focus:border-[#9fc1b0] focus:ring-2 focus:ring-[#d7e6de]"
             />
             {passwordError ? <span className="text-sm text-red-500">{passwordError}</span> : null}
           </label>
 
           {submitError ? (
-            <div className="rounded-[8px] border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
+            <div className="rounded-[24px] border border-red-100 bg-red-50 px-5 py-4 text-sm text-red-600">
               {submitError}
             </div>
           ) : null}
@@ -272,18 +273,18 @@ export function RegisterScreen() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="mt-2 rounded-[8px] bg-[#a9c8b5] px-4 py-4 text-sm font-semibold text-stone-900 transition hover:bg-[#9fc1b0] disabled:cursor-not-allowed disabled:opacity-70"
+            className="mt-2 h-20 rounded-[28px] bg-[#98c77d] px-4 text-[22px] font-semibold text-white transition hover:bg-[#8fbe74] disabled:cursor-not-allowed disabled:opacity-70"
           >
             {isSubmitting ? t("loading") : t("createAccount")}
           </button>
         </form>
 
-        <div className="mt-5 text-center text-sm text-stone-500">
+        <div className="mt-10 text-center text-lg text-slate-500 sm:text-[20px]">
           {t("haveAccount")}{" "}
           <Link
             to="/login"
             state={location.state}
-            className="font-semibold text-stone-900 underline-offset-4 hover:underline"
+            className="font-semibold text-[#84b56b] underline-offset-4 hover:underline"
           >
             {t("auth.login")}
           </Link>
