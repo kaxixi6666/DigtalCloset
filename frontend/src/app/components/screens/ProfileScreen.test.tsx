@@ -57,6 +57,7 @@ const translations: Record<string, string> = {
   myCloset: "My Closet",
   myListings: "My Listings",
   favoritesMenu: "Favorites",
+  joinPremium: "プレミアムに登録",
   settings: "Settings",
   notifications: "Notifications",
   sustainabilityImpact: "Sustainability Impact",
@@ -122,6 +123,7 @@ describe("ProfileScreen", () => {
 
     expect(screen.getByRole("button", { name: /my closet/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /favorites/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "プレミアムに登録" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /notifications/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /sustainability impact/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /help & support/i })).toBeInTheDocument();
