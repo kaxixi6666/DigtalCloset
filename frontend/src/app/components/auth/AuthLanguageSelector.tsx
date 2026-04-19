@@ -26,14 +26,14 @@ export function AuthLanguageSelector() {
         aria-expanded={isOpen}
         aria-haspopup="menu"
         onClick={() => setIsOpen((current) => !current)}
-        className="flex h-10 w-full items-center justify-end gap-2 rounded-xl px-3 text-sm font-medium text-slate-500 outline-none transition hover:bg-stone-50 focus-visible:ring-2 focus-visible:ring-[#dbe7df]"
+        className="ml-auto flex h-9 min-w-[106px] items-center justify-end gap-1.5 rounded-2xl bg-stone-50/80 px-3 text-[13px] font-medium text-slate-500 outline-none transition hover:bg-stone-100 focus-visible:ring-2 focus-visible:ring-[#dbe7df]"
       >
-        <Globe className="h-4 w-4 text-slate-400" />
+        <Globe className="h-3.5 w-3.5 text-slate-400" />
         <span>{languageLabels[language]}</span>
       </button>
 
       {isOpen ? (
-        <div className="absolute right-0 top-full z-50 mt-2 w-[140px] rounded-3xl border border-slate-200/80 bg-white p-2 shadow-[0_10px_30px_rgba(15,23,42,0.08)]">
+        <div className="absolute right-0 top-full z-50 mt-2 w-[124px] rounded-[28px] border border-slate-200/80 bg-white p-2 shadow-[0_10px_30px_rgba(15,23,42,0.08)]">
           <div role="menu" aria-label={t("auth.language")} className="grid gap-1">
             {languages.map((entry) => (
               <button
@@ -45,7 +45,7 @@ export function AuthLanguageSelector() {
                   setLanguage(entry);
                   setIsOpen(false);
                 }}
-                className={`rounded-2xl px-4 py-3 text-left text-[15px] font-medium outline-none transition ${
+                className={`rounded-2xl px-4 py-2.5 text-left text-[13px] font-medium outline-none transition ${
                   language === entry
                     ? "bg-stone-100 text-slate-900"
                     : "text-slate-600 hover:bg-stone-50 hover:text-slate-900"
