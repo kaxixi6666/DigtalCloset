@@ -12,6 +12,31 @@ export function SettingsScreen() {
   const { updateLanguagePreference } = useAppData();
   const [showDialog, setShowDialog] = useState(false);
   const [pendingLanguage, setPendingLanguage] = useState<SupportedLanguage>(language);
+  const comparisonRows = useMemo(
+    () => [
+      {
+        label: t("membershipFeatureItemLimit"),
+        free: t("membershipFeatureItemLimitFree"),
+        premium: t("membershipFeatureItemLimitPremium"),
+      },
+      {
+        label: t("membershipFeaturePhotos"),
+        free: t("membershipFeaturePhotosFree"),
+        premium: t("membershipFeaturePhotosPremium"),
+      },
+      {
+        label: t("membershipFeatureManagement"),
+        free: t("membershipFeatureManagementFree"),
+        premium: t("membershipFeatureManagementPremium"),
+      },
+      {
+        label: t("membershipFeatureData"),
+        free: t("membershipFeatureDataFree"),
+        premium: t("membershipFeatureDataPremium"),
+      },
+    ],
+    [t],
+  );
 
   const languageLabels = useMemo<Record<SupportedLanguage, string>>(
     () => ({
@@ -58,6 +83,38 @@ export function SettingsScreen() {
         <p className="mt-2 text-sm leading-6 text-stone-500">{t("followSystem")}</p>
         <p className="mt-1 text-sm leading-6 text-stone-500">{t("unsupportedLocaleFallback")}</p>
       </div>
+
+      <section className="mt-4 rounded-[24px] bg-white p-5 shadow-[0_14px_36px_rgba(43,37,28,0.06)]">
+        <h2 className="text-xl font-semibold tracking-[-0.02em] text-stone-900">{t("membershipComparisonTitle")}</h2>
+        <p className="mt-2 text-sm leading-6 text-stone-500">{t("membershipComparisonSubtitle")}</p>
+
+        <div className="mt-4 rounded-[20px] border border-stone-200 bg-[#fcfbf8] p-3">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-[14px] border border-stone-200 bg-white px-3 py-2 text-center text-xs font-semibold uppercase tracking-[0.08em] text-stone-500">
+              {t("membershipPlanFree")}
+            </div>
+            <div className="rounded-[14px] border border-[#bfd3c3] bg-[#eef4ef] px-3 py-2 text-center text-xs font-semibold uppercase tracking-[0.08em] text-stone-900">
+              {t("membershipPlanPremium")}
+            </div>
+          </div>
+
+          <div className="mt-3 divide-y divide-stone-200">
+            {comparisonRows.map((row) => (
+              <div key={row.label} className="py-3 first:pt-0 last:pb-0">
+                <div className="text-sm font-medium text-stone-800">{row.label}</div>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <div className="rounded-[14px] border border-stone-200 bg-white px-3 py-3 text-sm leading-5 text-stone-600">
+                    {row.free}
+                  </div>
+                  <div className="rounded-[14px] border border-[#bfd3c3] bg-[#eef4ef] px-3 py-3 text-sm font-medium leading-5 text-stone-900">
+                    {row.premium}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
       {showDialog && (
         <div
