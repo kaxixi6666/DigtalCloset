@@ -44,6 +44,26 @@ const getOutfitPreviewItems = (outfit: Outfit, items: ClosetItem[]) => {
   return (outfit.itemIds ?? []).map((id) => items.find((item) => item.id === id)).filter(Boolean) as ClosetItem[];
 };
 
+const getLocalizedCategoryLabel = (category: string, t: (key: string) => string) => {
+  if (category === "Tops") return t("categoryTops");
+  if (category === "Bottoms") return t("categoryBottoms");
+  if (category === "Dresses") return t("categoryDresses");
+  if (category === "Shoes") return t("categoryShoes");
+  if (category === "Outerwear") return t("categoryOuterwear");
+  if (category === "Accessories") return t("categoryAccessories");
+  if (category === "Sets") return t("categorySets");
+  return category;
+};
+
+const getLocalizedSeasonLabel = (season: string, t: (key: string) => string) => {
+  if (season === "All") return t("filterAll");
+  if (season === "Spring") return t("spring");
+  if (season === "Summer") return t("summer");
+  if (season === "Autumn" || season === "Fall") return t("autumn");
+  if (season === "Winter") return t("winter");
+  return season;
+};
+
 export function ClosetScreen() {
   const navigate = useNavigate();
   const { language, t } = useI18n();
@@ -61,21 +81,28 @@ export function ClosetScreen() {
 
   const filters = [
     { value: "All", label: t("filterAll") },
+    { value: "Spring", label: t("filterSpring") },
     { value: "Summer", label: t("filterSummer") },
+    { value: "Autumn", label: t("filterAutumn") },
     { value: "Winter", label: t("filterWinter") },
-    { value: "Tops", label: t("filterTops") },
-    { value: "Pants", label: t("filterPants") },
-    { value: "Sets", label: t("filterSets") },
+    { value: "Tops", label: t("categoryTops") },
+    { value: "Bottoms", label: t("categoryBottoms") },
+    { value: "Dresses", label: t("categoryDresses") },
+    { value: "Shoes", label: t("categoryShoes") },
+    { value: "Outerwear", label: t("categoryOuterwear") },
+    { value: "Accessories", label: t("categoryAccessories") },
+    { value: "Sets", label: t("categorySets") },
   ];
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       if (selectedFilter === "All") return true;
-      if (selectedFilter === "Tops") return item.category === "Tops";
-      if (selectedFilter === "Pants") return item.category === "Bottoms";
+      if (selectedFilter === "Spring") return (item.season || "").includes("Spring");
       if (selectedFilter === "Summer") return (item.season || "").includes("Summer");
-      if (selectedFilter === "Winter") return (item.season || "").includes("Winter") || (item.season || "").includes("Fall");
-      return true;
+      if (selectedFilter === "Autumn") return (item.season || "").includes("Autumn") || (item.season || "").includes("Fall");
+      if (selectedFilter === "Winter") return (item.season || "").includes("Winter");
+      if (selectedFilter === "Sets") return false;
+      return item.category === selectedFilter;
     });
   }, [items, selectedFilter]);
 
@@ -118,7 +145,7 @@ export function ClosetScreen() {
         <div className="text-4xl font-bold tracking-[-0.04em] text-stone-900">{formatCurrency(selectedCurrency, totalValue)}</div>
       </section>
 
-      <div className="mt-4 flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
+      <div className="mt-4 flex flex-wrap gap-2">
         {filters.map((filter) => (
           <button
             key={filter.value}
@@ -184,12 +211,12 @@ export function ClosetScreen() {
                 </div>
                 <div className="space-y-3 p-3">
                   <div className="inline-flex rounded-full bg-[#dce7f2] px-3 py-1 text-xs font-semibold text-stone-800">
-                    {item.category === "Bottoms" ? "Pants" : item.category}
+                    {getLocalizedCategoryLabel(item.category, t)}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {getItemTags(item).map((tag) => (
                       <span key={tag} className="rounded-full bg-[#f6f2eb] px-2.5 py-1 text-[11px] font-medium text-stone-500">
-                        {tag === "All Season" ? t("allSeason") : tag === "Summer" ? t("summer") : tag === "Winter" ? t("winter") : tag === "Spring" ? t("spring") : tag === "Autumn" || tag === "Fall" ? t("autumn") : tag}
+                        {tag === "All Season" ? t("allSeason") : getLocalizedSeasonLabel(tag, t)}
                       </span>
                     ))}
                   </div>

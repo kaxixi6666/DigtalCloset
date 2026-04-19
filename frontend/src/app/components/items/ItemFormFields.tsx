@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { fileToCompressedDataUrl } from "./item-image";
 
-export const itemCategories = ["Tops", "Bottoms", "Dresses", "Shoes", "Outerwear", "Accessories"];
+export const itemCategories = ["Tops", "Bottoms", "Dresses", "Shoes", "Outerwear", "Accessories", "Sets"];
 export const itemSeasons = ["Spring", "Summer", "Autumn", "Winter"];
 export const itemCurrencies = ["JPY", "RMB", "USD", "EUR", "THB"];
 const CUSTOM_CATEGORY_STORAGE_KEY = "closet-plus-custom-categories";
@@ -90,6 +90,7 @@ export function ItemFormFields({
         { value: "Shoes", label: t("categoryShoes") },
         { value: "Outerwear", label: t("categoryOuterwear") },
         { value: "Accessories", label: t("categoryAccessories") },
+        { value: "Sets", label: t("categorySets") },
       ] as const,
     [t],
   );
