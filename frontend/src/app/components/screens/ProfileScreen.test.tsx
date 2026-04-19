@@ -106,12 +106,10 @@ describe("ProfileScreen", () => {
   it("keeps existing menu labels, adds new ones, and skips overlapping duplicates", () => {
     render(<ProfileScreen />);
 
-    expect(screen.getByText("Eco Warrior")).toBeInTheDocument();
-    expect(screen.getByText("You've saved 23kg CO2 by reusing clothes!")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /my closet/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /favorites/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /notifications/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /sustainability impact/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /sustainability impact/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /help & support/i })).toBeInTheDocument();
     expect(screen.getAllByText("Settings")).toHaveLength(1);
   });

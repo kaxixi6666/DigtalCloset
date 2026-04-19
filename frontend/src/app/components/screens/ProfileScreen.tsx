@@ -8,7 +8,6 @@ import {
   Heart,
   HelpCircle,
   ImagePlus,
-  Leaf,
   Plus,
   Settings,
   Share2,
@@ -42,15 +41,13 @@ function readFileAsDataUrl(file: File) {
 export function ProfileScreen() {
   const navigate = useNavigate();
   const { t } = useI18n();
-  const { items, profile, updateProfileAvatar } = useAppData();
+  const { profile, updateProfileAvatar } = useAppData();
   const profileName = profile.username?.trim() || profile.email?.trim() || "Closet+";
   const profileInitial = profileName.slice(0, 1).toUpperCase();
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const libraryInputRef = useRef<HTMLInputElement | null>(null);
   const [isAvatarSheetOpen, setIsAvatarSheetOpen] = useState(false);
   const avatarImage = profile.avatarUrl ?? null;
-  const totalWearCount = items.reduce((sum, item) => sum + item.wearCount, 0);
-  const savedCo2Kg = Math.max(0, Math.round(totalWearCount * 1.2 + profile.totalItems * 2.5));
   const stats = [
     { label: t("totalItems"), value: profile.totalItems },
     { label: t("listings"), value: profile.listings },
@@ -106,13 +103,6 @@ export function ProfileScreen() {
     { key: "settings-existing", label: t("settings"), icon: Settings, onClick: () => navigate("/settings") },
     { key: "settings", label: t("settings"), icon: Settings, onClick: () => navigate("/settings") },
     { key: "notifications", label: t("notifications"), icon: Bell, onClick: () => handleComingSoon(t("notifications")) },
-    {
-      key: "sustainability-impact",
-      label: t("sustainabilityImpact"),
-      icon: Leaf,
-      accentClassName: "text-[#7cb787]",
-      onClick: () => handleComingSoon(t("sustainabilityImpact")),
-    },
     { key: "share-app", label: t("shareApp"), icon: Share2, onClick: () => void handleShareApp() },
     { key: "help-support", label: t("helpSupport"), icon: HelpCircle, onClick: () => handleComingSoon(t("helpSupport")) },
   ]);
@@ -200,21 +190,6 @@ export function ProfileScreen() {
 
   return (
     <div className="min-h-full bg-[#f7f4ef] px-4 pb-10 pt-6">
-      <button
-        type="button"
-        onClick={() => handleComingSoon(t("sustainabilityImpact"))}
-        className="flex w-full items-center justify-between rounded-[28px] bg-gradient-to-r from-[#7fb584] to-[#b6dfbd] px-6 py-7 text-left text-white shadow-[0_16px_34px_rgba(79,120,84,0.2)]"
-      >
-        <div className="pr-4">
-          <div className="flex items-center gap-2 text-[15px] font-semibold uppercase tracking-[0.06em] text-white/90">
-            <Leaf className="h-4 w-4" />
-            {t("ecoWarrior")}
-          </div>
-          <div className="mt-3 text-2xl font-semibold leading-tight">{t("ecoWarriorImpact", { count: savedCo2Kg })}</div>
-        </div>
-        <ChevronRight className="h-6 w-6 shrink-0 text-white" />
-      </button>
-
       <div className="rounded-[26px] bg-white p-6 shadow-[0_14px_36px_rgba(43,37,28,0.06)]">
         <div className="flex flex-col items-center">
           <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleAvatarChange} />
