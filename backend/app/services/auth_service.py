@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import os
+import smtplib
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from secrets import randbelow
 from typing import Any
 from uuid import uuid4
@@ -12,6 +15,59 @@ from app.db import execute, fetch_one
 
 
 VERIFICATION_CODE_TTL_SECONDS = 300
+
+
+def smtp_email_enabled() -> bool:
+    return bool(
+        os.getenv("SMTP_HOST")
+        and os.getenv("SMTP_PORT")
+        and os.getenv("SMTP_USERNAME")
+        and os.getenv("SMTP_PASSWORD")
+        and os.getenv("SMTP_FROM_EMAIL")
+    )
+
+
+def send_verification_email(recipient: str, code: str, purpose: str) -> None:
+    host = os.getenv("SMTP_HOST")
+    port_raw = os.getenv("SMTP_PORT")
+    username = os.getenv("SMTP_USERNAME")
+    password = os.getenv("SMTP_PASSWORD")
+    from_email = os.getenv("SMTP_FROM_EMAIL")
+    from_name = os.getenv("SMTP_FROM_NAME", "DigitalCloset")
+    starttls_enabled = os.getenv("SMTP_STARTTLS", "true").lower() not in {"0", "false", "no"}
+
+    if not all((host, port_raw, username, password, from_email)):
+        raise RuntimeError("SMTP is not fully configured")
+
+    try:
+        port = int(port_raw)
+    except ValueError as error:
+        raise RuntimeError("SMTP_PORT must be an integer") from error
+
+    message = EmailMessage()
+    message["Subject"] = f"DigitalCloset {purpose.capitalize()} Verification Code"
+    message["From"] = f"{from_name} <{from_email}>"
+    message["To"] = recipient
+    message.set_content(
+        "\n".join(
+            [
+                "Your DigitalCloset verification code is below.",
+                "",
+                f"Code: {code}",
+                "",
+                f"This code expires in {VERIFICATION_CODE_TTL_SECONDS // 60} minutes.",
+                "If you did not request this code, you can ignore this email.",
+            ]
+        )
+    )
+
+    with smtplib.SMTP(host, port, timeout=20) as smtp:
+        smtp.ehlo()
+        if starttls_enabled:
+            smtp.starttls()
+            smtp.ehlo()
+        smtp.login(username, password)
+        smtp.send_message(message)
 
 
 def normalize_phone(phone: str) -> str:
@@ -85,11 +141,20 @@ def issue_verification_code(
     )
 
     if verification_type == "email":
-        print(f"[auth] {purpose} verification code for email {target}: {code}")
+        if smtp_email_enabled():
+            try:
+                send_verification_email(target, code, purpose)
+            except Exception as error:
+                print(f"[auth] failed to send {purpose} verification email to {target}: {error}")
+                raise HTTPException(status_code=502, detail="Unable to send verification email") from error
+            return {"ok": True, "expiresIn": VERIFICATION_CODE_TTL_SECONDS, "delivery": "smtp"}
+
+        print(f"[auth] mock {purpose} verification code for email {target}: {code}")
+        return {"ok": True, "expiresIn": VERIFICATION_CODE_TTL_SECONDS, "delivery": "log"}
+
     else:
         print(f"[auth] mock {purpose} verification code for phone {target}: {code}")
-
-    return {"ok": True, "expiresIn": VERIFICATION_CODE_TTL_SECONDS}
+        return {"ok": True, "expiresIn": VERIFICATION_CODE_TTL_SECONDS, "delivery": "mock"}
 
 
 def consume_verification_code(

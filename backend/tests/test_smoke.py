@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 import types
 import unittest
@@ -909,7 +910,7 @@ class BackendSmokeTests(unittest.TestCase):
             send_response = auth_router_module.send_register_code(
                 auth_router_module.SendRegisterCodePayload(type="email", email="newuser@example.com")
             )
-            self.assertEqual(send_response, {"ok": True, "expiresIn": 300})
+            self.assertEqual(send_response, {"ok": True, "expiresIn": 300, "delivery": "log"})
             self.assertEqual(self.db.verification_codes[-1]["code"], "123456")
 
             result = auth_router_module.register_with_code(
@@ -934,7 +935,7 @@ class BackendSmokeTests(unittest.TestCase):
             send_response = auth_router_module.send_register_code(
                 auth_router_module.SendRegisterCodePayload(type="phone", phone="+81 90-1234-5678")
             )
-            self.assertEqual(send_response, {"ok": True, "expiresIn": 300})
+            self.assertEqual(send_response, {"ok": True, "expiresIn": 300, "delivery": "mock"})
 
             result = auth_router_module.register_with_code(
                 auth_router_module.RegisterWithCodePayload(
@@ -979,12 +980,112 @@ class BackendSmokeTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 400)
         self.assertEqual(error.exception.detail, "Verification code expired")
 
+    def test_send_register_code_uses_smtp_when_configured(self):
+        sent_messages: list[dict[str, str]] = []
+
+        class FakeSMTP:
+            def __init__(self, host, port, timeout):
+                self.host = host
+                self.port = port
+                self.timeout = timeout
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def ehlo(self):
+                return None
+
+            def starttls(self):
+                return None
+
+            def login(self, username, password):
+                sent_messages.append({"username": username, "password": password})
+
+            def send_message(self, message):
+                sent_messages.append(
+                    {
+                        "to": message["To"],
+                        "from": message["From"],
+                        "subject": message["Subject"],
+                        "body": message.get_content(),
+                    }
+                )
+
+        with patch.dict(
+            os.environ,
+            {
+                "SMTP_HOST": "smtp.example.com",
+                "SMTP_PORT": "587",
+                "SMTP_USERNAME": "noreply@example.com",
+                "SMTP_PASSWORD": "secret",
+                "SMTP_FROM_EMAIL": "noreply@example.com",
+                "SMTP_FROM_NAME": "DigitalCloset",
+            },
+            clear=False,
+        ):
+            with patch.object(auth_service.smtplib, "SMTP", FakeSMTP):
+                result = auth_router_module.send_register_code(
+                    auth_router_module.SendRegisterCodePayload(type="email", email="newuser@example.com")
+                )
+
+        self.assertEqual(result, {"ok": True, "expiresIn": 300, "delivery": "smtp"})
+        self.assertEqual(self.db.verification_codes[-1]["code"], "123456")
+        self.assertEqual(sent_messages[0], {"username": "noreply@example.com", "password": "secret"})
+        self.assertEqual(sent_messages[1]["to"], "newuser@example.com")
+        self.assertIn("123456", sent_messages[1]["body"])
+
+    def test_send_register_code_returns_error_when_smtp_send_fails(self):
+        class BrokenSMTP:
+            def __init__(self, host, port, timeout):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def ehlo(self):
+                return None
+
+            def starttls(self):
+                return None
+
+            def login(self, username, password):
+                return None
+
+            def send_message(self, message):
+                raise RuntimeError("smtp send failed")
+
+        with patch.dict(
+            os.environ,
+            {
+                "SMTP_HOST": "smtp.example.com",
+                "SMTP_PORT": "587",
+                "SMTP_USERNAME": "noreply@example.com",
+                "SMTP_PASSWORD": "secret",
+                "SMTP_FROM_EMAIL": "noreply@example.com",
+            },
+            clear=False,
+        ):
+            with patch.object(auth_service.smtplib, "SMTP", BrokenSMTP):
+                with self.assertRaises(backend_main.HTTPException) as error:
+                    auth_router_module.send_register_code(
+                        auth_router_module.SendRegisterCodePayload(type="email", email="newuser@example.com")
+                    )
+
+        self.assertEqual(error.exception.status_code, 502)
+        self.assertEqual(error.exception.detail, "Unable to send verification email")
+
     def test_login_verification_code_flow_supports_email_and_phone_without_changing_password_login(self):
         with self.subTest("email login with verification code"):
             send_response = auth_router_module.send_login_code(
                 auth_router_module.SendRegisterCodePayload(type="email", email="maya@example.com")
             )
-            self.assertEqual(send_response, {"ok": True, "expiresIn": 300})
+            self.assertEqual(send_response, {"ok": True, "expiresIn": 300, "delivery": "log"})
 
             result = auth_router_module.login_with_code(
                 auth_router_module.LoginWithCodePayload(
@@ -1003,7 +1104,7 @@ class BackendSmokeTests(unittest.TestCase):
             send_response = auth_router_module.send_login_code(
                 auth_router_module.SendRegisterCodePayload(type="phone", phone="+81 90-9998-8877")
             )
-            self.assertEqual(send_response, {"ok": True, "expiresIn": 300})
+            self.assertEqual(send_response, {"ok": True, "expiresIn": 300, "delivery": "mock"})
 
             result = auth_router_module.login_with_code(
                 auth_router_module.LoginWithCodePayload(

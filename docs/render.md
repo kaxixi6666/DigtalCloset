@@ -51,6 +51,29 @@ For multiple frontend origins, use a comma-separated list:
 https://your-site-name.netlify.app,https://app.yourdomain.com
 ```
 
+### SMTP mail delivery
+
+To send registration and login verification codes to a real mailbox, add these environment variables in the Render web service:
+
+```text
+SMTP_HOST=
+SMTP_PORT=
+SMTP_USERNAME=
+SMTP_PASSWORD=
+SMTP_FROM_EMAIL=
+SMTP_FROM_NAME=DigitalCloset
+SMTP_STARTTLS=true
+```
+
+Notes:
+
+- If these are not configured, the backend falls back to logging the verification code in Render logs instead of sending email.
+- If SMTP is configured but delivery fails, the API now returns an error instead of pretending the email was sent.
+- Typical SMTP settings:
+  - Gmail app password: host `smtp.gmail.com`, port `587`, `SMTP_STARTTLS=true`
+  - Resend SMTP: host `smtp.resend.com`, port `587`, `SMTP_STARTTLS=true`
+  - SendGrid SMTP: host `smtp.sendgrid.net`, port `587`, `SMTP_STARTTLS=true`
+
 ## Netlify Frontend Configuration
 
 In Netlify, set:
