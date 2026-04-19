@@ -1,13 +1,34 @@
 import { App as CapacitorApp } from "@capacitor/app";
 import { Camera, CameraResultType, CameraSource } from "@capacitor/camera";
 import { Capacitor } from "@capacitor/core";
-import { Camera as CameraIcon, ChevronRight, ImagePlus, Plus } from "lucide-react";
+import {
+  Bell,
+  Camera as CameraIcon,
+  ChevronRight,
+  Heart,
+  HelpCircle,
+  ImagePlus,
+  Leaf,
+  Plus,
+  Settings,
+  Share2,
+  Shirt,
+  ShoppingBag,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 import { clearAuthSession } from "../../auth";
+
+type ProfileMenuItem = {
+  key: string;
+  label: string;
+  icon: typeof Shirt;
+  accentClassName?: string;
+  onClick: () => void;
+};
 
 function readFileAsDataUrl(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -21,24 +42,80 @@ function readFileAsDataUrl(file: File) {
 export function ProfileScreen() {
   const navigate = useNavigate();
   const { t } = useI18n();
-  const { profile, updateProfileAvatar } = useAppData();
+  const { items, profile, updateProfileAvatar } = useAppData();
   const profileName = profile.username?.trim() || profile.email?.trim() || "Closet+";
   const profileInitial = profileName.slice(0, 1).toUpperCase();
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const libraryInputRef = useRef<HTMLInputElement | null>(null);
   const [isAvatarSheetOpen, setIsAvatarSheetOpen] = useState(false);
   const avatarImage = profile.avatarUrl ?? null;
+  const totalWearCount = items.reduce((sum, item) => sum + item.wearCount, 0);
+  const savedCo2Kg = Math.max(0, Math.round(totalWearCount * 1.2 + profile.totalItems * 2.5));
   const stats = [
     { label: t("totalItems"), value: profile.totalItems },
     { label: t("listings"), value: profile.listings },
     { label: t("favoritesTitle"), value: profile.favorites },
   ];
-  const menuItems = [
-    { label: t("myCloset"), onClick: () => navigate("/closet") },
-    { label: t("myListings"), onClick: () => navigate("/marketplace") },
-    { label: t("favoritesMenu"), onClick: () => navigate("/favorites") },
-    { label: t("settings"), onClick: () => navigate("/settings") },
-  ];
+
+  async function handleShareApp() {
+    const shareData = {
+      title: "Closet+",
+      text: t("shareAppMessage"),
+      url: window.location.origin,
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+        return;
+      }
+
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareData.url);
+        toast.success(t("shareAppCopied"));
+        return;
+      }
+
+      toast.success(t("shareAppMessage"));
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        return;
+      }
+      toast.error(t("shareAppError"));
+    }
+  }
+
+  function handleComingSoon(label: string) {
+    toast.success(t("profileFeatureComingSoon", { feature: label }));
+  }
+
+  function mergeMenuItems(groups: ProfileMenuItem[]) {
+    const seen = new Set<string>();
+    return groups.filter((item) => {
+      const normalized = item.label.trim().toLocaleLowerCase();
+      if (seen.has(normalized)) return false;
+      seen.add(normalized);
+      return true;
+    });
+  }
+
+  const menuItems = mergeMenuItems([
+    { key: "closet", label: t("myCloset"), icon: Shirt, onClick: () => navigate("/closet") },
+    { key: "listings", label: t("myListings"), icon: ShoppingBag, onClick: () => navigate("/marketplace") },
+    { key: "favorites", label: t("favoritesMenu"), icon: Heart, onClick: () => navigate("/favorites") },
+    { key: "settings-existing", label: t("settings"), icon: Settings, onClick: () => navigate("/settings") },
+    { key: "settings", label: t("settings"), icon: Settings, onClick: () => navigate("/settings") },
+    { key: "notifications", label: t("notifications"), icon: Bell, onClick: () => handleComingSoon(t("notifications")) },
+    {
+      key: "sustainability-impact",
+      label: t("sustainabilityImpact"),
+      icon: Leaf,
+      accentClassName: "text-[#7cb787]",
+      onClick: () => handleComingSoon(t("sustainabilityImpact")),
+    },
+    { key: "share-app", label: t("shareApp"), icon: Share2, onClick: () => void handleShareApp() },
+    { key: "help-support", label: t("helpSupport"), icon: HelpCircle, onClick: () => handleComingSoon(t("helpSupport")) },
+  ]);
 
   function handleLogout() {
     clearAuthSession();
@@ -123,6 +200,21 @@ export function ProfileScreen() {
 
   return (
     <div className="min-h-full bg-[#f7f4ef] px-4 pb-10 pt-6">
+      <button
+        type="button"
+        onClick={() => handleComingSoon(t("sustainabilityImpact"))}
+        className="flex w-full items-center justify-between rounded-[28px] bg-gradient-to-r from-[#7fb584] to-[#b6dfbd] px-6 py-7 text-left text-white shadow-[0_16px_34px_rgba(79,120,84,0.2)]"
+      >
+        <div className="pr-4">
+          <div className="flex items-center gap-2 text-[15px] font-semibold uppercase tracking-[0.06em] text-white/90">
+            <Leaf className="h-4 w-4" />
+            {t("ecoWarrior")}
+          </div>
+          <div className="mt-3 text-2xl font-semibold leading-tight">{t("ecoWarriorImpact", { count: savedCo2Kg })}</div>
+        </div>
+        <ChevronRight className="h-6 w-6 shrink-0 text-white" />
+      </button>
+
       <div className="rounded-[26px] bg-white p-6 shadow-[0_14px_36px_rgba(43,37,28,0.06)]">
         <div className="flex flex-col items-center">
           <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleAvatarChange} />
@@ -157,12 +249,15 @@ export function ProfileScreen() {
       <div className="mt-5 overflow-hidden rounded-[24px] bg-white shadow-[0_14px_36px_rgba(43,37,28,0.06)]">
         {menuItems.map((item) => (
           <button
-            key={item.label}
+            key={item.key}
             type="button"
             onClick={item.onClick}
             className="flex w-full items-center justify-between border-b border-stone-100 px-5 py-4 text-left last:border-b-0"
           >
-            <span className="text-sm font-medium text-stone-800">{item.label}</span>
+            <span className="flex items-center gap-3">
+              <item.icon className={`h-5 w-5 text-stone-500 ${item.accentClassName ?? ""}`} />
+              <span className={`text-sm font-medium text-stone-800 ${item.accentClassName ?? ""}`}>{item.label}</span>
+            </span>
             <ChevronRight className="h-4 w-4 text-stone-400" />
           </button>
         ))}
@@ -175,6 +270,8 @@ export function ProfileScreen() {
       >
         {t("logout")}
       </button>
+
+      <div className="mt-6 text-center text-sm text-stone-400">Closet+ v1.0.0</div>
 
       {isAvatarSheetOpen ? (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/35 px-4 pb-6 pt-12" onClick={() => setIsAvatarSheetOpen(false)}>
