@@ -4,6 +4,8 @@ import { AppDataProvider, useAppData } from "./app-data";
 import type { BootstrapResponse, ClosetItem, MarketplaceItem, Outfit } from "./types";
 import { api } from "./api";
 
+const hasAuthSessionMock = vi.fn();
+
 vi.mock("./api", () => ({
   api: {
     bootstrap: vi.fn(),
@@ -21,6 +23,10 @@ vi.mock("./api", () => ({
     updateProfileAvatar: vi.fn(),
     updateProfile: vi.fn(),
   },
+}));
+
+vi.mock("./auth", () => ({
+  hasAuthSession: () => hasAuthSessionMock(),
 }));
 
 const mockedApi = vi.mocked(api);
@@ -79,12 +85,29 @@ function makeBootstrapResponse(overrides: Partial<BootstrapResponse> = {}): Boot
 
 describe("AppDataProvider", () => {
   beforeEach(() => {
+    hasAuthSessionMock.mockReturnValue(true);
     mockedApi.bootstrap.mockResolvedValue(makeBootstrapResponse());
     mockedApi.createItem.mockReset();
     mockedApi.updateItem.mockReset();
     mockedApi.deleteItem.mockReset();
     mockedApi.updateProfileAvatar.mockReset();
     mockedApi.updateProfile.mockReset();
+  });
+
+  it("skips bootstrap when there is no authenticated session", async () => {
+    hasAuthSessionMock.mockReturnValue(false);
+
+    const { result } = renderHook(() => useAppData(), {
+      wrapper: AppDataProvider,
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(mockedApi.bootstrap).not.toHaveBeenCalled();
+    expect(result.current.profile).toMatchObject({
+      id: 0,
+      username: "",
+      email: "",
+    });
   });
 
   it("adds a created item to the front of the closet and updates totals", async () => {

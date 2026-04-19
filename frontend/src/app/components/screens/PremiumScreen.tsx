@@ -1,7 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { useI18n } from "../../i18n";
 import { api } from "../../api";
 import type { MembershipInfo } from "../../types";
 

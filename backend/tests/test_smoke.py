@@ -190,7 +190,8 @@ class BackendSmokeTests(unittest.TestCase):
             yield self.db
 
         def fake_require_user(_connection, email):
-            user = self.db.users_by_email.get(email or "maya@example.com")
+            normalized_email = (email or "").strip().lower()
+            user = self.db.users_by_email.get(normalized_email)
             if not user:
                 raise backend_main.HTTPException(status_code=401, detail="User not found")
             return {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
@@ -850,11 +851,17 @@ class BackendSmokeTests(unittest.TestCase):
         with self.subTest("frontend protected route redirects"):
             routes_source = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "app" / "routes.tsx").read_text()
             self.assertIn('Navigate to="/login"', routes_source)
-            self.assertIn("if (!hasAuthToken())", routes_source)
+            self.assertIn("if (!hasAuthSession())", routes_source)
 
         with self.subTest("backend protected bootstrap is denied"):
             with self.assertRaises(backend_main.HTTPException) as error:
                 backend_main.get_bootstrap("unknown@example.com")
+            self.assertEqual(error.exception.status_code, 401)
+            self.assertEqual(error.exception.detail, "User not found")
+
+        with self.subTest("backend protected bootstrap rejects missing email"):
+            with self.assertRaises(backend_main.HTTPException) as error:
+                backend_main.get_bootstrap(None)
             self.assertEqual(error.exception.status_code, 401)
             self.assertEqual(error.exception.detail, "User not found")
 

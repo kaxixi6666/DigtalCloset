@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { api } from "../../api";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
-import { hasAuthToken, setAuthSession } from "../../auth";
+import { hasAuthSession, setAuthSession } from "../../auth";
 import { AuthLanguageSelector } from "../auth/AuthLanguageSelector";
 
 export function LoginScreen() {
@@ -43,7 +43,7 @@ export function LoginScreen() {
     return () => window.clearInterval(timer);
   }, [countdown]);
 
-  if (hasAuthToken()) {
+  if (hasAuthSession()) {
     return <Navigate to={redirectTarget} replace />;
   }
 

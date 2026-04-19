@@ -13,18 +13,18 @@ import { PremiumScreen } from "./components/screens/PremiumScreen";
 import { LoginScreen } from "./components/screens/LoginScreen";
 import { RegisterScreen } from "./components/screens/RegisterScreen";
 import { MarketplaceDetailScreen } from "./components/screens/MarketplaceDetailScreen";
-import { hasAuthToken } from "./auth";
+import { hasAuthSession } from "./auth";
 
 const routerBasename = import.meta.env.BASE_URL;
 
 function AuthRedirect() {
-  return <Navigate to={hasAuthToken() ? "/profile" : "/login"} replace />;
+  return <Navigate to={hasAuthSession() ? "/profile" : "/login"} replace />;
 }
 
 function RequireAuth() {
   const location = useLocation();
 
-  if (!hasAuthToken()) {
+  if (!hasAuthSession()) {
     const from = `${location.pathname}${location.search}${location.hash}`;
     return <Navigate to="/login" replace state={{ from }} />;
   }

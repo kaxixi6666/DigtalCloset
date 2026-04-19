@@ -188,11 +188,18 @@ def consume_verification_code(
 
 
 def resolve_user(connection: Connection[Any], email: str | None) -> dict[str, Any] | None:
-    if email:
-        user = fetch_one(connection, "SELECT id, username, email, avatar_url, gender, birthday, address FROM users WHERE email = %s", (email,))
-        if user:
-            return user
-    return fetch_one(connection, "SELECT id, username, email, avatar_url, gender, birthday, address FROM users ORDER BY id LIMIT 1")
+    if not email:
+        return None
+
+    normalized_email = email.strip().lower()
+    if not normalized_email:
+        return None
+
+    return fetch_one(
+        connection,
+        "SELECT id, username, email, avatar_url, gender, birthday, address FROM users WHERE email = %s",
+        (normalized_email,),
+    )
 
 
 def require_user(connection: Connection[Any], email: str | None) -> dict[str, Any]:

@@ -3,10 +3,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { api } from "./api";
+import { hasAuthSession } from "./auth";
 import type { BootstrapResponse, ChatMessage, ClosetItem, MarketplaceItem, Outfit, Profile, SupportedLanguage } from "./types";
 
 type AppDataContextValue = BootstrapResponse & {
@@ -84,23 +86,50 @@ function recomputeProfile(current: BootstrapResponse): Profile {
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<BootstrapResponse>(emptyState);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => hasAuthSession());
+  const latestBootstrapRequestId = useRef(0);
 
   async function loadBootstrap() {
+    if (!hasAuthSession()) {
+      latestBootstrapRequestId.current += 1;
+      setState(emptyState);
+      setIsLoading(false);
+      return emptyState;
+    }
+
+    const requestId = latestBootstrapRequestId.current + 1;
+    latestBootstrapRequestId.current = requestId;
     const data = await api.bootstrap();
-    setState(data);
-    setIsLoading(false);
+    if (latestBootstrapRequestId.current === requestId) {
+      setState(data);
+      setIsLoading(false);
+    }
     return data;
   }
 
   useEffect(() => {
     let cancelled = false;
-    api.bootstrap().then((data) => {
-      if (!cancelled) {
-        setState(data);
-        setIsLoading(false);
-      }
-    });
+    if (!hasAuthSession()) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const requestId = latestBootstrapRequestId.current + 1;
+    latestBootstrapRequestId.current = requestId;
+    api.bootstrap()
+      .then((data) => {
+        if (!cancelled && latestBootstrapRequestId.current === requestId) {
+          setState(data);
+          setIsLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled && latestBootstrapRequestId.current === requestId) {
+          setState(emptyState);
+          setIsLoading(false);
+        }
+      });
     return () => {
       cancelled = true;
     };

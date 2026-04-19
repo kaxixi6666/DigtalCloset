@@ -25,7 +25,7 @@ vi.mock("../../app-data", () => ({
 }));
 
 vi.mock("../../auth", () => ({
-  hasAuthToken: () => false,
+  hasAuthSession: () => false,
   setAuthSession: (...args: unknown[]) => setAuthSessionMock(...args),
 }));
 
