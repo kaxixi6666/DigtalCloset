@@ -126,6 +126,9 @@ class FakeDB:
                 "phone": None,
                 "password": "password123",
                 "avatar_url": None,
+                "gender": None,
+                "birthday": None,
+                "address": None,
             },
             "alex@example.com": {
                 "id": 2,
@@ -134,6 +137,9 @@ class FakeDB:
                 "phone": None,
                 "password": "password123",
                 "avatar_url": None,
+                "gender": None,
+                "birthday": None,
+                "address": None,
             }
         }
         self.items_by_id = {
@@ -187,7 +193,7 @@ class BackendSmokeTests(unittest.TestCase):
             user = self.db.users_by_email.get(email or "maya@example.com")
             if not user:
                 raise backend_main.HTTPException(status_code=401, detail="User not found")
-            return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+            return {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
 
         def fake_fetch_bootstrap(_connection, user):
             user_id = user["id"]
@@ -225,6 +231,9 @@ class BackendSmokeTests(unittest.TestCase):
                     "username": user["username"],
                     "email": user["email"],
                     "avatarUrl": user.get("avatar_url"),
+                    "gender": user.get("gender"),
+                    "birthday": user.get("birthday"),
+                    "address": user.get("address"),
                     "totalItems": len(items),
                     "listings": len([listing for listing in listings if listing["ownerUserId"] == user["id"]]),
                     "favorites": len([item for item in items if item["isFavorite"]])
@@ -240,7 +249,7 @@ class BackendSmokeTests(unittest.TestCase):
                 email, password = params
                 user = self.db.users_by_email.get(email)
                 if user and user["password"] == password:
-                    return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+                    return {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
                 return None
 
             if "select id from users where email = %s" in normalized:
@@ -248,10 +257,10 @@ class BackendSmokeTests(unittest.TestCase):
                 user = self.db.users_by_email.get(email)
                 return None if not user else {"id": user["id"]}
 
-            if "select id, username, email, avatar_url from users where email = %s" in normalized:
+            if "from users where email = %s" in normalized and "password = %s" not in normalized:
                 email = params[0]
                 user = self.db.users_by_email.get(email)
-                return None if not user else {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+                return None if not user else {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
 
             if "select id from users where phone = %s" in normalized:
                 phone = params[0]
@@ -260,11 +269,11 @@ class BackendSmokeTests(unittest.TestCase):
                         return {"id": user["id"]}
                 return None
 
-            if "select id, username, email, avatar_url from users where phone = %s" in normalized:
+            if "from users where phone = %s" in normalized:
                 phone = params[0]
                 for user in self.db.users_by_email.values():
                     if user.get("phone") == phone:
-                        return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+                        return {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
                 return None
 
             if "insert into users" in normalized and "returning id, username, email" in normalized:
@@ -277,6 +286,9 @@ class BackendSmokeTests(unittest.TestCase):
                     "phone": None,
                     "password": password,
                     "avatar_url": None,
+                    "gender": None,
+                    "birthday": None,
+                    "address": None,
                 }
                 self.db.users_by_email[email] = user
                 return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
@@ -297,12 +309,16 @@ class BackendSmokeTests(unittest.TestCase):
                     for key in ("id", "target", "type", "code", "expires_at", "used", "created_at")
                 }
 
-            if "select id, username, email, avatar_url from users where id = %s" in normalized:
+            if "from users where id = %s" in normalized:
                 user_id = params[0]
                 for user in self.db.users_by_email.values():
                     if user["id"] == user_id:
-                        return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+                        return {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
                 return None
+
+            if "from users order by id limit 1" in normalized:
+                user = min(self.db.users_by_email.values(), key=lambda entry: entry["id"], default=None)
+                return None if not user else {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
 
             if "select * from closet_items where id = %s and user_id = %s" in normalized:
                 item_id, user_id = params
@@ -592,6 +608,17 @@ class BackendSmokeTests(unittest.TestCase):
                 for user in self.db.users_by_email.values():
                     if user["id"] == user_id:
                         user["avatar_url"] = avatar_url
+                        break
+                return
+
+            if "update users set username = %s, gender = %s, birthday = %s, address = %s where id = %s" in normalized:
+                username, gender, birthday, address, user_id = params
+                for user in self.db.users_by_email.values():
+                    if user["id"] == user_id:
+                        user["username"] = username
+                        user["gender"] = gender
+                        user["birthday"] = birthday
+                        user["address"] = address
                         break
                 return
 
@@ -894,6 +921,27 @@ class BackendSmokeTests(unittest.TestCase):
             payload_after_clear = backend_main.get_bootstrap("maya@example.com")
 
             self.assertIsNone(payload_after_clear["profile"]["avatarUrl"])
+
+    def test_profile_details_are_saved_and_returned_in_bootstrap(self):
+        updated = backend_main.update_profile_details(
+            backend_main.ProfileDetailsUpdate(
+                username="Maya Lane",
+                gender="Female",
+                birthday="1998-08-06",
+                address="Tokyo",
+            ),
+            "maya@example.com",
+        )
+        payload = backend_main.get_bootstrap("maya@example.com")
+
+        self.assertEqual(updated["username"], "Maya Lane")
+        self.assertEqual(updated["gender"], "Female")
+        self.assertEqual(updated["birthday"], "1998-08-06")
+        self.assertEqual(updated["address"], "Tokyo")
+        self.assertEqual(payload["profile"]["username"], "Maya Lane")
+        self.assertEqual(payload["profile"]["gender"], "Female")
+        self.assertEqual(payload["profile"]["birthday"], "1998-08-06")
+        self.assertEqual(payload["profile"]["address"], "Tokyo")
 
     def test_parse_cors_allow_origins_defaults_to_wildcard(self):
         self.assertEqual(backend_main.parse_cors_allow_origins(None), ["*"])

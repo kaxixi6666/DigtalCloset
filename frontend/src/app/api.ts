@@ -8,6 +8,7 @@ import type {
   MarketplaceListingDetail,
   MarketplaceMessage,
   Outfit,
+  Profile,
   SupportedLanguage,
 } from "./types";
 
@@ -152,7 +153,12 @@ export const api = {
       body: JSON.stringify({ language }),
     }),
   updateProfileAvatar: (payload: { avatarUrl: string | null }) =>
-    request<{ id: number; username: string; email: string; avatarUrl?: string | null }>("/api/profile/avatar", {
+    request<Pick<Profile, "id" | "username" | "email" | "avatarUrl" | "gender" | "birthday" | "address">>("/api/profile/avatar", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  updateProfile: (payload: { username?: string; gender?: string; birthday?: string; address?: string }) =>
+    request<Pick<Profile, "id" | "username" | "email" | "avatarUrl" | "gender" | "birthday" | "address">>("/api/profile", {
       method: "PUT",
       body: JSON.stringify(payload),
     }),

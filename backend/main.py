@@ -35,7 +35,7 @@ from app.routers.marketplace import (
     toggle_marketplace_favorite,
 )
 from app.routers.outfits import OutfitCreate, create_outfit, delete_outfit, router as outfits_router
-from app.routers.profile import ProfileAvatarUpdate, router as profile_router, update_profile_avatar
+from app.routers.profile import ProfileAvatarUpdate, ProfileDetailsUpdate, router as profile_router, update_profile_avatar, update_profile_details
 from app.routers.settings import LanguageUpdate, router as settings_router, update_language
 from app.services.auth_service import require_user
 from app.services.bootstrap_service import fetch_bootstrap

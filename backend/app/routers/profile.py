@@ -17,6 +17,13 @@ class ProfileAvatarUpdate(BaseModel):
     avatarUrl: str | None = None
 
 
+class ProfileDetailsUpdate(BaseModel):
+    username: str | None = None
+    gender: str | None = None
+    birthday: str | None = None
+    address: str | None = None
+
+
 @router.put("/api/profile/avatar")
 def update_profile_avatar(
     payload: ProfileAvatarUpdate,
@@ -27,3 +34,20 @@ def update_profile_avatar(
     with get_db() as connection:
         user = auth_service.require_user(connection, x_closet_user_email)
         return profile_service.update_profile_avatar(connection, user["id"], normalized_avatar_url)
+
+
+@router.put("/api/profile")
+def update_profile_details(
+    payload: ProfileDetailsUpdate,
+    x_closet_user_email: str | None = Header(default=None),
+) -> dict[str, Any]:
+    with get_db() as connection:
+        user = auth_service.require_user(connection, x_closet_user_email)
+        return profile_service.update_profile_details(
+            connection,
+            user["id"],
+            payload.username,
+            payload.gender,
+            payload.birthday,
+            payload.address,
+        )

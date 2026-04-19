@@ -19,6 +19,7 @@ vi.mock("./api", () => ({
     sendMessage: vi.fn(),
     updateLanguage: vi.fn(),
     updateProfileAvatar: vi.fn(),
+    updateProfile: vi.fn(),
   },
 }));
 
@@ -62,6 +63,9 @@ function makeBootstrapResponse(overrides: Partial<BootstrapResponse> = {}): Boot
       username: "Maya Chen",
       email: "maya@example.com",
       avatarUrl: null,
+      gender: null,
+      birthday: null,
+      address: null,
       totalItems: 1,
       listings: 0,
       favorites: 0,
@@ -80,6 +84,7 @@ describe("AppDataProvider", () => {
     mockedApi.updateItem.mockReset();
     mockedApi.deleteItem.mockReset();
     mockedApi.updateProfileAvatar.mockReset();
+    mockedApi.updateProfile.mockReset();
   });
 
   it("adds a created item to the front of the closet and updates totals", async () => {
@@ -248,6 +253,9 @@ describe("AppDataProvider", () => {
       username: "Maya Chen",
       email: "maya@example.com",
       avatarUrl: "data:image/jpeg;base64,avatar",
+      gender: null,
+      birthday: null,
+      address: null,
     });
 
     const { result } = renderHook(() => useAppData(), {
@@ -264,5 +272,45 @@ describe("AppDataProvider", () => {
       avatarUrl: "data:image/jpeg;base64,avatar",
     });
     expect(result.current.profile.avatarUrl).toBe("data:image/jpeg;base64,avatar");
+  });
+
+  it("updates profile details from the backend response", async () => {
+    mockedApi.updateProfile.mockResolvedValue({
+      id: 1,
+      username: "Maya Lane",
+      email: "maya@example.com",
+      avatarUrl: null,
+      gender: "Female",
+      birthday: "1998-08-06",
+      address: "Tokyo",
+    });
+
+    const { result } = renderHook(() => useAppData(), {
+      wrapper: AppDataProvider,
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.updateProfile({
+        username: "Maya Lane",
+        gender: "Female",
+        birthday: "1998-08-06",
+        address: "Tokyo",
+      });
+    });
+
+    expect(mockedApi.updateProfile).toHaveBeenCalledWith({
+      username: "Maya Lane",
+      gender: "Female",
+      birthday: "1998-08-06",
+      address: "Tokyo",
+    });
+    expect(result.current.profile).toMatchObject({
+      username: "Maya Lane",
+      gender: "Female",
+      birthday: "1998-08-06",
+      address: "Tokyo",
+    });
   });
 });

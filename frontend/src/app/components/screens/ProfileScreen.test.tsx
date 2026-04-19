@@ -7,6 +7,7 @@ const clearAuthSessionMock = vi.fn();
 const toastSuccessMock = vi.fn();
 const toastErrorMock = vi.fn();
 const updateProfileAvatarMock = vi.fn();
+const updateProfileMock = vi.fn();
 
 vi.mock("react-router", () => ({
   useNavigate: () => navigateMock,
@@ -45,6 +46,7 @@ vi.mock("../../app-data", () => ({
       favorites: 3,
     },
     updateProfileAvatar: updateProfileAvatarMock,
+    updateProfile: updateProfileMock,
   }),
 }));
 
@@ -64,6 +66,18 @@ const translations: Record<string, string> = {
   logout: "Log out",
   profilePhotoOptionsTitle: "Update profile photo",
   profilePhotoOptionsDescription: "Take a new photo or choose one from your library.",
+  myProfile: "My Profile",
+  profileDetailsDescription: "Edit your profile details. All fields are optional.",
+  profileNameLabel: "Name",
+  profileNamePlaceholder: "Enter your name",
+  genderLabel: "Gender",
+  genderPlaceholder: "Enter your gender",
+  birthdayLabel: "Birthday",
+  addressLabel: "Address",
+  addressPlaceholder: "Enter your address",
+  profileUpdated: "Profile updated.",
+  profileUpdateError: "Unable to update profile.",
+  save: "Save",
   takePhoto: "Take photo",
   chooseFromLibrary: "Choose from library",
   cancel: "Cancel",
@@ -125,5 +139,37 @@ describe("ProfileScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Log out" }));
     expect(clearAuthSessionMock).toHaveBeenCalledTimes(1);
     expect(navigateMock).toHaveBeenCalledWith("/login");
+  });
+
+  it("opens avatar options from the avatar button and anchors the plus badge at the bottom center", () => {
+    const { container } = render(<ProfileScreen />);
+
+    fireEvent.click(screen.getByRole("button", { name: /update profile photo/i }));
+
+    expect(screen.getByText("Take a new photo or choose one from your library.")).toBeInTheDocument();
+    expect(container.querySelector("span.absolute.-bottom-1.left-1\\/2.-translate-x-1\\/2")).not.toBeNull();
+  });
+
+  it("opens my profile and saves optional profile fields", async () => {
+    updateProfileMock.mockResolvedValue(undefined);
+
+    render(<ProfileScreen />);
+
+    fireEvent.click(screen.getByRole("button", { name: /my profile/i }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Maya Lane" } });
+    fireEvent.change(screen.getByLabelText("Gender"), { target: { value: "Female" } });
+    fireEvent.change(screen.getByLabelText("Birthday"), { target: { value: "1998-08-06" } });
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "Tokyo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(updateProfileMock).toHaveBeenCalledWith({
+        username: "Maya Lane",
+        gender: "Female",
+        birthday: "1998-08-06",
+        address: "Tokyo",
+      }),
+    );
+    expect(toastSuccessMock).toHaveBeenCalledWith("Profile updated.");
   });
 });

@@ -43,6 +43,7 @@ type AppDataContextValue = BootstrapResponse & {
   sendMessage: (text: string) => Promise<ChatMessage>;
   updateLanguagePreference: (language: SupportedLanguage) => Promise<void>;
   updateProfileAvatar: (avatarUrl: string | null) => Promise<void>;
+  updateProfile: (payload: { username?: string; gender?: string; birthday?: string; address?: string }) => Promise<void>;
   setProfile: (profile: Profile | ((current: Profile) => Profile)) => void;
 };
 
@@ -58,6 +59,9 @@ const emptyState: BootstrapResponse = {
     username: "",
     email: "",
     avatarUrl: null,
+    gender: null,
+    birthday: null,
+    address: null,
     totalItems: 0,
     listings: 0,
     favorites: 0,
@@ -223,6 +227,24 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
             username: updated.username,
             email: updated.email,
             avatarUrl: updated.avatarUrl ?? null,
+            gender: updated.gender ?? null,
+            birthday: updated.birthday ?? null,
+            address: updated.address ?? null,
+          },
+        }));
+      },
+      async updateProfile(payload) {
+        const updated = await api.updateProfile(payload);
+        setState((current) => ({
+          ...current,
+          profile: {
+            ...current.profile,
+            username: updated.username,
+            email: updated.email,
+            avatarUrl: updated.avatarUrl ?? null,
+            gender: updated.gender ?? null,
+            birthday: updated.birthday ?? null,
+            address: updated.address ?? null,
           },
         }));
       },

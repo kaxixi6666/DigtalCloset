@@ -13,6 +13,7 @@ import {
   Share2,
   Shirt,
   ShoppingBag,
+  User,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -41,12 +42,19 @@ function readFileAsDataUrl(file: File) {
 export function ProfileScreen() {
   const navigate = useNavigate();
   const { t } = useI18n();
-  const { profile, updateProfileAvatar } = useAppData();
+  const { profile, updateProfileAvatar, updateProfile } = useAppData();
   const profileName = profile.username?.trim() || profile.email?.trim() || "Closet+";
   const profileInitial = profileName.slice(0, 1).toUpperCase();
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const libraryInputRef = useRef<HTMLInputElement | null>(null);
   const [isAvatarSheetOpen, setIsAvatarSheetOpen] = useState(false);
+  const [isProfileSheetOpen, setIsProfileSheetOpen] = useState(false);
+  const [profileDraft, setProfileDraft] = useState({
+    username: "",
+    gender: "",
+    birthday: "",
+    address: "",
+  });
   const avatarImage = profile.avatarUrl ?? null;
   const stats = [
     { label: t("totalItems"), value: profile.totalItems },
@@ -97,6 +105,7 @@ export function ProfileScreen() {
   }
 
   const menuItems = mergeMenuItems([
+    { key: "profile-details", label: t("myProfile"), icon: User, onClick: openProfileSheet },
     { key: "closet", label: t("myCloset"), icon: Shirt, onClick: () => navigate("/closet") },
     { key: "listings", label: t("myListings"), icon: ShoppingBag, onClick: () => navigate("/marketplace") },
     { key: "favorites", label: t("favoritesMenu"), icon: Heart, onClick: () => navigate("/favorites") },
@@ -112,10 +121,35 @@ export function ProfileScreen() {
     navigate("/login");
   }
 
+  function openProfileSheet() {
+    setProfileDraft({
+      username: profile.username ?? "",
+      gender: profile.gender ?? "",
+      birthday: profile.birthday ?? "",
+      address: profile.address ?? "",
+    });
+    setIsProfileSheetOpen(true);
+  }
+
   async function persistAvatar(nextAvatar: string) {
     await updateProfileAvatar(nextAvatar);
     toast.success(t("profilePhotoUpdated"));
     setIsAvatarSheetOpen(false);
+  }
+
+  async function handleProfileSave() {
+    try {
+      await updateProfile({
+        username: profileDraft.username,
+        gender: profileDraft.gender,
+        birthday: profileDraft.birthday,
+        address: profileDraft.address,
+      });
+      toast.success(t("profileUpdated"));
+      setIsProfileSheetOpen(false);
+    } catch {
+      toast.error(t("profileUpdateError"));
+    }
   }
 
   async function handleAvatarChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -197,14 +231,15 @@ export function ProfileScreen() {
           <button
             type="button"
             onClick={() => setIsAvatarSheetOpen(true)}
-            className="relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-[#dce7f2] text-3xl font-bold text-stone-900"
+            aria-label={t("profilePhotoOptionsTitle")}
+            className="relative flex h-24 w-24 items-center justify-center overflow-visible rounded-full bg-[#dce7f2] text-3xl font-bold text-stone-900"
           >
             {avatarImage ? (
-              <img src={avatarImage} alt={profileName} className="h-full w-full object-cover" />
+              <img src={avatarImage} alt={profileName} className="h-full w-full rounded-full object-cover" />
             ) : (
               profileInitial
             )}
-            <span className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#a9c8b5] text-stone-900 shadow-[0_8px_18px_rgba(43,37,28,0.12)]">
+            <span className="absolute -bottom-1 left-1/2 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border-2 border-white bg-[#a9c8b5] text-stone-900 shadow-[0_8px_18px_rgba(43,37,28,0.12)]">
               <Plus className="h-4 w-4" />
             </span>
           </button>
@@ -247,6 +282,73 @@ export function ProfileScreen() {
       </button>
 
       <div className="mt-6 text-center text-sm text-stone-400">Closet+ v1.0.0</div>
+
+      {isProfileSheetOpen ? (
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/35 px-4 pb-6 pt-12" onClick={() => setIsProfileSheetOpen(false)}>
+          <div
+            className="w-full max-w-md rounded-[24px] bg-white p-5 shadow-[0_18px_40px_rgba(43,37,28,0.18)]"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="text-lg font-semibold text-stone-900">{t("myProfile")}</div>
+            <p className="mt-2 text-sm text-stone-500">{t("profileDetailsDescription")}</p>
+            <div className="mt-5 grid gap-3">
+              <label className="grid gap-1.5">
+                <span className="text-sm font-medium text-stone-800">{t("profileNameLabel")}</span>
+                <input
+                  type="text"
+                  value={profileDraft.username}
+                  onChange={(event) => setProfileDraft((current) => ({ ...current, username: event.target.value }))}
+                  placeholder={t("profileNamePlaceholder")}
+                  className="h-11 rounded-[12px] border border-stone-200 px-3 text-sm text-stone-900 outline-none transition focus:border-stone-400"
+                />
+              </label>
+              <label className="grid gap-1.5">
+                <span className="text-sm font-medium text-stone-800">{t("genderLabel")}</span>
+                <input
+                  type="text"
+                  value={profileDraft.gender}
+                  onChange={(event) => setProfileDraft((current) => ({ ...current, gender: event.target.value }))}
+                  placeholder={t("genderPlaceholder")}
+                  className="h-11 rounded-[12px] border border-stone-200 px-3 text-sm text-stone-900 outline-none transition focus:border-stone-400"
+                />
+              </label>
+              <label className="grid gap-1.5">
+                <span className="text-sm font-medium text-stone-800">{t("birthdayLabel")}</span>
+                <input
+                  type="date"
+                  value={profileDraft.birthday}
+                  onChange={(event) => setProfileDraft((current) => ({ ...current, birthday: event.target.value }))}
+                  className="h-11 rounded-[12px] border border-stone-200 px-3 text-sm text-stone-900 outline-none transition focus:border-stone-400"
+                />
+              </label>
+              <label className="grid gap-1.5">
+                <span className="text-sm font-medium text-stone-800">{t("addressLabel")}</span>
+                <input
+                  type="text"
+                  value={profileDraft.address}
+                  onChange={(event) => setProfileDraft((current) => ({ ...current, address: event.target.value }))}
+                  placeholder={t("addressPlaceholder")}
+                  className="h-11 rounded-[12px] border border-stone-200 px-3 text-sm text-stone-900 outline-none transition focus:border-stone-400"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => void handleProfileSave()}
+                className="mt-2 rounded-[18px] bg-[#a9c8b5] px-4 py-3.5 text-sm font-semibold text-stone-900"
+              >
+                {t("save")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsProfileSheetOpen(false)}
+                className="rounded-[18px] border border-stone-200 bg-white px-4 py-3.5 text-sm font-semibold text-stone-900"
+              >
+                {t("cancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {isAvatarSheetOpen ? (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/35 px-4 pb-6 pt-12" onClick={() => setIsAvatarSheetOpen(false)}>

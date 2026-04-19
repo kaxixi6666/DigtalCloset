@@ -164,6 +164,9 @@ def init_db() -> None:
         execute(connection, "ALTER TABLE closet_items ADD COLUMN IF NOT EXISTS score INTEGER")
         execute(connection, "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT")
         execute(connection, "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT")
+        execute(connection, "ALTER TABLE users ADD COLUMN IF NOT EXISTS gender TEXT")
+        execute(connection, "ALTER TABLE users ADD COLUMN IF NOT EXISTS birthday TEXT")
+        execute(connection, "ALTER TABLE users ADD COLUMN IF NOT EXISTS address TEXT")
         execute(
             connection,
             "CREATE UNIQUE INDEX IF NOT EXISTS users_phone_unique_idx ON users (phone) WHERE phone IS NOT NULL",
