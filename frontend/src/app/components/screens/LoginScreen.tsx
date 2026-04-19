@@ -176,22 +176,20 @@ export function LoginScreen() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-stone-50 px-4 py-8 sm:px-6">
-      <div className="w-full max-w-[440px] rounded-3xl border border-black/5 bg-white p-8 shadow-[0_10px_30px_rgba(15,23,42,0.04)] sm:p-10">
-        <div className="flex items-start justify-end">
-          <div className="w-[132px]">
-            <AuthLanguageSelector />
-          </div>
+    <div className="flex min-h-screen items-center justify-center bg-[#f5f1ea] px-4 py-8">
+      <div className="w-full max-w-[420px] rounded-[28px] border border-stone-200/80 bg-white p-7 shadow-[0_20px_60px_rgba(43,37,28,0.10)]">
+        <div className="flex justify-end">
+          <AuthLanguageSelector />
         </div>
 
-        <div className="mt-8 text-center">
-          <p className="text-[34px] font-semibold tracking-[-0.04em] text-stone-950 sm:text-4xl">Closet+</p>
-          <p className="mt-3 text-sm font-medium text-stone-500">{t("loginSubtitle")}</p>
-          <p className="mt-1 text-sm leading-6 text-stone-400">{t("loginPrompt")}</p>
+        <div className="text-center">
+          <p className="text-[32px] font-semibold tracking-[-0.04em] text-stone-900">Closet+</p>
+          <p className="mt-2 text-sm text-stone-500">{t("loginSubtitle")}</p>
+          <p className="mt-1 text-xs text-stone-400">{t("loginPrompt")}</p>
         </div>
 
-        <form className="mt-8 grid gap-5" onSubmit={handleSubmit}>
-          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-stone-100 p-1">
+        <form className="mt-8 grid gap-4" onSubmit={handleSubmit}>
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => {
@@ -200,10 +198,10 @@ export function LoginScreen() {
                 setSendCodeError("");
                 setSendCodeSuccess("");
               }}
-              className={`h-11 rounded-xl px-4 text-sm font-medium transition ${
+              className={`rounded-[8px] border px-4 py-3 text-sm font-semibold ${
                 loginMode === "password"
-                  ? "bg-white text-stone-950 shadow-sm"
-                  : "bg-transparent text-stone-500 hover:text-stone-700"
+                  ? "border-[#a9c8b5] bg-[#eef4ef] text-stone-900"
+                  : "border-stone-200 bg-[#fcfbf8] text-stone-700"
               }`}
             >
               {t("auth.passwordLogin")}
@@ -215,10 +213,10 @@ export function LoginScreen() {
                 clearCodeStatus();
                 setSubmitError("");
               }}
-              className={`h-11 rounded-xl px-4 text-sm font-medium transition ${
+              className={`rounded-[8px] border px-4 py-3 text-sm font-semibold ${
                 loginMode === "code"
-                  ? "bg-white text-stone-950 shadow-sm"
-                  : "bg-transparent text-stone-500 hover:text-stone-700"
+                  ? "border-[#a9c8b5] bg-[#eef4ef] text-stone-900"
+                  : "border-stone-200 bg-[#fcfbf8] text-stone-700"
               }`}
             >
               {t("auth.codeLogin")}
@@ -238,7 +236,7 @@ export function LoginScreen() {
                     if (emailError) setEmailError("");
                   }}
                   placeholder="you@example.com"
-                  className="h-14 rounded-2xl border border-black/8 bg-stone-50 px-4 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-[#9fb6a7] focus:bg-white focus:ring-4 focus:ring-[#edf3ef]"
+                  className="rounded-[18px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5 text-sm text-stone-900 outline-none transition focus:border-[#9fc1b0] focus:ring-2 focus:ring-[#d7e6de]"
                 />
                 {emailError ? <span className="text-sm text-red-500">{emailError}</span> : null}
               </label>
@@ -254,24 +252,24 @@ export function LoginScreen() {
                     if (passwordError) setPasswordError("");
                   }}
                   placeholder="••••••••"
-                  className="h-14 rounded-2xl border border-black/8 bg-stone-50 px-4 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-[#9fb6a7] focus:bg-white focus:ring-4 focus:ring-[#edf3ef]"
+                  className="rounded-[18px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5 text-sm text-stone-900 outline-none transition focus:border-[#9fc1b0] focus:ring-2 focus:ring-[#d7e6de]"
                 />
                 {passwordError ? <span className="text-sm text-red-500">{passwordError}</span> : null}
               </label>
             </>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-2 rounded-2xl bg-stone-100 p-1">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setCodeTargetMode("email");
                     clearCodeStatus();
                   }}
-                  className={`h-11 rounded-xl px-4 text-sm font-medium transition ${
+                  className={`rounded-[8px] border px-4 py-3 text-sm font-semibold ${
                     codeTargetMode === "email"
-                      ? "bg-white text-stone-950 shadow-sm"
-                      : "bg-transparent text-stone-500 hover:text-stone-700"
+                      ? "border-[#a9c8b5] bg-[#eef4ef] text-stone-900"
+                      : "border-stone-200 bg-[#fcfbf8] text-stone-700"
                   }`}
                 >
                   {t("auth.emailLogin")}
@@ -282,17 +280,17 @@ export function LoginScreen() {
                     setCodeTargetMode("phone");
                     clearCodeStatus();
                   }}
-                  className={`h-11 rounded-xl px-4 text-sm font-medium transition ${
+                  className={`rounded-[8px] border px-4 py-3 text-sm font-semibold ${
                     codeTargetMode === "phone"
-                      ? "bg-white text-stone-950 shadow-sm"
-                      : "bg-transparent text-stone-500 hover:text-stone-700"
+                      ? "border-[#a9c8b5] bg-[#eef4ef] text-stone-900"
+                      : "border-stone-200 bg-[#fcfbf8] text-stone-700"
                   }`}
                 >
                   {t("auth.phoneLogin")}
                 </button>
               </div>
 
-              <p className="text-sm leading-6 text-stone-500">{t("auth.codeLoginHint")}</p>
+              <p className="text-sm text-stone-500">{t("auth.codeLoginHint")}</p>
 
               <label className="grid gap-2">
                 <span className="text-sm font-medium text-stone-700">
@@ -314,13 +312,13 @@ export function LoginScreen() {
                       if (sendCodeError) setSendCodeError("");
                       if (sendCodeSuccess) setSendCodeSuccess("");
                     }}
-                    className="h-14 rounded-2xl border border-black/8 bg-stone-50 px-4 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-[#9fb6a7] focus:bg-white focus:ring-4 focus:ring-[#edf3ef]"
+                    className="rounded-[8px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5 text-sm text-stone-900 outline-none transition focus:border-[#9fc1b0] focus:ring-2 focus:ring-[#d7e6de]"
                   />
                   <button
                     type="button"
                     disabled={isSendingCode || countdown > 0}
                     onClick={handleSendCode}
-                    className="h-14 rounded-2xl border border-black/8 bg-white px-4 text-sm font-medium text-stone-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="rounded-[8px] border border-stone-200 bg-white px-4 py-3 text-sm font-semibold text-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {countdown > 0 ? t("auth.resendIn", { seconds: countdown }) : t("auth.sendCode")}
                   </button>
@@ -343,7 +341,7 @@ export function LoginScreen() {
                     setVerificationCode(event.target.value);
                     if (verificationCodeError) setVerificationCodeError("");
                   }}
-                  className="h-14 rounded-2xl border border-black/8 bg-stone-50 px-4 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-[#9fb6a7] focus:bg-white focus:ring-4 focus:ring-[#edf3ef]"
+                  className="rounded-[8px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5 text-sm text-stone-900 outline-none transition focus:border-[#9fc1b0] focus:ring-2 focus:ring-[#d7e6de]"
                 />
                 {verificationCodeError ? <span className="text-sm text-red-500">{verificationCodeError}</span> : null}
               </label>
@@ -351,7 +349,7 @@ export function LoginScreen() {
           )}
 
           {submitError ? (
-            <div className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
+            <div className="rounded-[18px] border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
               {submitError}
             </div>
           ) : null}
@@ -359,7 +357,7 @@ export function LoginScreen() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="mt-1 h-14 rounded-2xl bg-[#a8c4b0] px-4 text-sm font-semibold text-stone-950 transition hover:bg-[#9bb8a4] disabled:cursor-not-allowed disabled:opacity-70"
+            className="mt-2 rounded-[18px] bg-[#a9c8b5] px-4 py-4 text-sm font-semibold text-stone-900 transition hover:bg-[#9fc1b0] disabled:cursor-not-allowed disabled:opacity-70"
           >
             {isSubmitting ? t("loading") : t("signIn")}
           </button>
@@ -367,7 +365,7 @@ export function LoginScreen() {
 
         <div className="mt-5 text-center text-sm text-stone-500">
           {t("noAccount")}{" "}
-          <Link to="/register" className="font-semibold text-stone-900 underline-offset-4 transition hover:underline">
+          <Link to="/register" className="font-semibold text-stone-900 underline-offset-4 hover:underline">
             {t("auth.register")}
           </Link>
         </div>
