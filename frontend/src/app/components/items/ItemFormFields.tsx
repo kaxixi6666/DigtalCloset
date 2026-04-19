@@ -51,19 +51,27 @@ export function ItemFormFields({
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const batchGalleryInputRef = useRef<HTMLInputElement | null>(null);
   const [isUploadModeOpen, setIsUploadModeOpen] = useState(false);
+  const localizedCategories = [
+    { value: "Tops", label: t("categoryTops") },
+    { value: "Bottoms", label: t("categoryBottoms") },
+    { value: "Dresses", label: t("categoryDresses") },
+    { value: "Shoes", label: t("categoryShoes") },
+    { value: "Outerwear", label: t("categoryOuterwear") },
+    { value: "Accessories", label: t("categoryAccessories") },
+  ] as const;
   const localizedColors = [
-    { name: "Beige", label: "Beige", value: "#d8c7b3" },
-    { name: "White", label: "White", value: "#f5f3ee" },
-    { name: "Blue", label: "Blue", value: "#b8cce0" },
-    { name: "Black", label: "Black", value: "#4b4743" },
-    { name: "Green", label: "Green", value: "#abc7b6" },
-    { name: "Gray", label: "Gray", value: "#9ca3af" },
-    { name: "Brown", label: "Brown", value: "#8b6b4f" },
-    { name: "Pink", label: "Pink", value: "#e8b7c8" },
-    { name: "Red", label: "Red", value: "#c96c77" },
-    { name: "Yellow", label: "Yellow", value: "#e7c86e" },
-    { name: "Purple", label: "Purple", value: "#b8a7d9" },
-    { name: "Orange", label: "Orange", value: "#de9b62" },
+    { name: "Beige", label: t("colorBeige"), value: "#d8c7b3" },
+    { name: "White", label: t("colorWhite"), value: "#f5f3ee" },
+    { name: "Blue", label: t("colorBlue"), value: "#b8cce0" },
+    { name: "Black", label: t("colorBlack"), value: "#4b4743" },
+    { name: "Green", label: t("colorGreen"), value: "#abc7b6" },
+    { name: "Gray", label: t("colorGray"), value: "#9ca3af" },
+    { name: "Brown", label: t("colorBrown"), value: "#8b6b4f" },
+    { name: "Pink", label: t("colorPink"), value: "#e8b7c8" },
+    { name: "Red", label: t("colorRed"), value: "#c96c77" },
+    { name: "Yellow", label: t("colorYellow"), value: "#e7c86e" },
+    { name: "Purple", label: t("colorPurple"), value: "#b8a7d9" },
+    { name: "Orange", label: t("colorOrange"), value: "#de9b62" },
     { name: "Other", label: t("other"), value: "#ddd6ce" },
   ];
 
@@ -174,9 +182,9 @@ export function ItemFormFields({
               className="w-full appearance-none rounded-[18px] border border-stone-200 bg-[#fcfbf8] px-4 py-3.5 text-sm text-stone-900 outline-none"
             >
               <option value="">{t("emptyOption")}</option>
-              {itemCategories.map((entry) => (
-                <option key={entry} value={entry}>
-                  {entry}
+              {localizedCategories.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {entry.label}
                 </option>
               ))}
             </select>
