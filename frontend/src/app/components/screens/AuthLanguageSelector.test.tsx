@@ -39,7 +39,8 @@ describe("auth language switcher", () => {
 
     expect(screen.getByRole("button", { name: "Sign In" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("radio", { name: "日本語" }));
+    fireEvent.click(screen.getByLabelText("Language"));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "日本語" }));
 
     await waitFor(() => expect(screen.getByRole("button", { name: "ログイン" })).toBeInTheDocument());
     expect(localStorage.getItem("closet-plus-language")).toBe("ja");
@@ -47,6 +48,6 @@ describe("auth language switcher", () => {
     fireEvent.click(screen.getByRole("link", { name: "登録" }));
 
     await waitFor(() => expect(screen.getByRole("button", { name: "アカウント作成" })).toBeInTheDocument());
-    expect(screen.getByRole("radio", { name: "日本語" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByLabelText("言語")).toHaveTextContent("日本語");
   });
 });
