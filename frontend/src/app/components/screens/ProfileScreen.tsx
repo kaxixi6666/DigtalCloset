@@ -13,6 +13,7 @@ import {
   Share2,
   Shirt,
   ShoppingBag,
+  Star,
   User,
 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -109,6 +110,7 @@ export function ProfileScreen() {
     { key: "closet", label: t("myCloset"), icon: Shirt, onClick: () => navigate("/closet") },
     { key: "listings", label: t("myListings"), icon: ShoppingBag, onClick: () => navigate("/marketplace") },
     { key: "favorites", label: t("favoritesMenu"), icon: Heart, onClick: () => navigate("/favorites") },
+    { key: "premium", label: "Join Premium", icon: Star, accentClassName: "text-[#f59e0b]", onClick: () => navigate("/premium") },
     { key: "settings-existing", label: t("settings"), icon: Settings, onClick: () => navigate("/settings") },
     { key: "settings", label: t("settings"), icon: Settings, onClick: () => navigate("/settings") },
     { key: "notifications", label: t("notifications"), icon: Bell, onClick: () => handleComingSoon(t("notifications")) },
