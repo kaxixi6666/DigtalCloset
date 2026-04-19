@@ -1,11 +1,25 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from psycopg import Connection
 
 from app.db import fetch_all, fetch_one, scalar
 from app.services.item_service import parse_item, parse_listing
+
+
+def is_premium(membership_type: str, membership_expires_at: datetime | None) -> bool:
+    if membership_type not in ["quarterly", "yearly"]:
+        return False
+    if membership_expires_at is None:
+        return False
+    return membership_expires_at > datetime.utcnow()
+
+def get_membership_limits(membership_type: str, is_premium: bool) -> dict[str, int]:
+    if is_premium:
+        return {"item_limit": 300, "photo_limit_per_item": 5}
+    return {"item_limit": 50, "photo_limit_per_item": 1}
 
 
 def parse_outfit(row: dict[str, Any], item_ids: list[str]) -> dict[str, Any]:
@@ -83,6 +97,13 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
         (user["id"],),
     )
 
+    # Get membership information
+    membership_type = user.get("membership_type", "free")
+    membership_started_at = user.get("membership_started_at")
+    membership_expires_at = user.get("membership_expires_at")
+    premium_status = is_premium(membership_type, membership_expires_at)
+    limits = get_membership_limits(membership_type, premium_status)
+    
     return {
         "items": items,
         "marketplaceItems": listings,
@@ -103,4 +124,13 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
         "settings": {
             "language": settings["language"] if settings else "en",
         },
+        "membership": {
+            "plan": membership_type,
+            "isPremium": premium_status,
+            "status": "active" if premium_status else "inactive",
+            "startedAt": membership_started_at.isoformat() if membership_started_at else None,
+            "expiresAt": membership_expires_at.isoformat() if membership_expires_at else None,
+            "itemLimit": limits["item_limit"],
+            "photoLimitPerItem": limits["photo_limit_per_item"]
+        }
     }

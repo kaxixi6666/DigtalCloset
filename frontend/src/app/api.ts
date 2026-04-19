@@ -192,4 +192,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  getMembershipInfo: () => request<{ plan: string; isPremium: boolean; status: string; startedAt: string | null; expiresAt: string | null; itemLimit: number; photoLimitPerItem: number }>("/api/membership/me"),
+  upgradeMembership: (plan: "quarterly" | "yearly") => request<{ message: string; startedAt: string; expiresAt: string }>("/api/membership/dev/upgrade", {
+    method: "POST",
+    body: JSON.stringify({ plan }),
+  }),
+  resetMembership: () => request<{ message: string }>("/api/membership/dev/reset", {
+    method: "POST",
+  }),
 };

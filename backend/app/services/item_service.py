@@ -66,7 +66,39 @@ def get_item_by_id(connection: Connection[Any], item_id: str) -> dict[str, Any]:
     return parse_item(row)
 
 
+def is_premium(membership_type: str, membership_expires_at: datetime | None) -> bool:
+    if membership_type not in ["quarterly", "yearly"]:
+        return False
+    if membership_expires_at is None:
+        return False
+    return membership_expires_at > datetime.utcnow()
+
+def get_item_limit(membership_type: str, is_premium: bool) -> int:
+    if is_premium:
+        return 300
+    return 50
+
 def create_item(connection: Connection[Any], user_id: int, payload: Any) -> dict[str, Any]:
+    # Check user's membership status and item limit
+    user = fetch_one(connection, "SELECT membership_type, membership_expires_at FROM users WHERE id = %s", (user_id,))
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    membership_type = user.get("membership_type", "free")
+    membership_expires_at = user.get("membership_expires_at")
+    premium_status = is_premium(membership_type, membership_expires_at)
+    item_limit = get_item_limit(membership_type, premium_status)
+    
+    # Count current items
+    current_count = fetch_one(connection, "SELECT COUNT(*) FROM closet_items WHERE user_id = %s", (user_id,))
+    current_item_count = current_count[0] if current_count else 0
+    
+    if current_item_count >= item_limit:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Item limit reached. You can have up to {item_limit} items."
+        )
+    
     item_id = uuid4().hex[:8]
     image = payload.image or DEFAULT_ITEM_IMAGE
     execute(

@@ -80,6 +80,16 @@ export interface SettingsData {
   language: SupportedLanguage;
 }
 
+export interface MembershipInfo {
+  plan: string;
+  isPremium: boolean;
+  status: string;
+  startedAt: string | null;
+  expiresAt: string | null;
+  itemLimit: number;
+  photoLimitPerItem: number;
+}
+
 export interface BootstrapResponse {
   items: ClosetItem[];
   marketplaceItems: MarketplaceItem[];
@@ -87,4 +97,5 @@ export interface BootstrapResponse {
   messages: ChatMessage[];
   profile: Profile;
   settings: SettingsData;
+  membership?: MembershipInfo;
 }

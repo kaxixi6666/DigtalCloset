@@ -37,6 +37,7 @@ from app.routers.marketplace import (
 from app.routers.outfits import OutfitCreate, create_outfit, delete_outfit, router as outfits_router
 from app.routers.profile import ProfileAvatarUpdate, ProfileDetailsUpdate, router as profile_router, update_profile_avatar, update_profile_details
 from app.routers.settings import LanguageUpdate, router as settings_router, update_language
+from app.routers.membership import router as membership_router
 from app.services.auth_service import require_user
 from app.services.bootstrap_service import fetch_bootstrap
 from app.services.item_service import parse_item, parse_listing
@@ -67,6 +68,7 @@ app.include_router(settings_router)
 app.include_router(profile_router)
 app.include_router(outfits_router)
 app.include_router(chat_router)
+app.include_router(membership_router)
 
 
 @app.on_event("startup")
