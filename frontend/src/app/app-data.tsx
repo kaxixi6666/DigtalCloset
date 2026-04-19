@@ -54,9 +54,9 @@ const emptyState: BootstrapResponse = {
   outfits: [],
   messages: [],
   profile: {
-    id: 1,
-    username: "Maya Chen",
-    email: "maya@example.com",
+    id: 0,
+    username: "",
+    email: "",
     avatarUrl: null,
     totalItems: 0,
     listings: 0,

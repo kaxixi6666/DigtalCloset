@@ -24,6 +24,16 @@ vi.mock("./api", () => ({
 
 const mockedApi = vi.mocked(api);
 
+function createDeferredPromise<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 function makeBootstrapResponse(overrides: Partial<BootstrapResponse> = {}): BootstrapResponse {
   return {
     items: [
@@ -113,6 +123,34 @@ describe("AppDataProvider", () => {
     expect(result.current.items[0]).toEqual(createdItem);
     expect(result.current.profile.totalItems).toBe(2);
     expect(mockedApi.createItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not expose seeded profile data before bootstrap resolves", async () => {
+    const deferredBootstrap = createDeferredPromise<BootstrapResponse>();
+    mockedApi.bootstrap.mockReturnValueOnce(deferredBootstrap.promise);
+
+    const { result } = renderHook(() => useAppData(), {
+      wrapper: AppDataProvider,
+    });
+
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.profile).toMatchObject({
+      id: 0,
+      username: "",
+      email: "",
+    });
+
+    await act(async () => {
+      deferredBootstrap.resolve(makeBootstrapResponse());
+      await deferredBootstrap.promise;
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.profile).toMatchObject({
+      id: 1,
+      username: "Maya Chen",
+      email: "maya@example.com",
+    });
   });
 
   it("removes a deleted item from closet, marketplace, and outfits", async () => {
