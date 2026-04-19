@@ -3,30 +3,84 @@ import { useMemo, useState } from "react";
 import { useI18n, type SupportedLanguage } from "../../i18n";
 
 const languages: SupportedLanguage[] = ["zh", "en", "ja", "th"];
+const selfLabels: Record<SupportedLanguage, string> = {
+  zh: "中文",
+  en: "English",
+  ja: "日本語",
+  th: "ไทย",
+};
 
 export function AuthLanguageSelector() {
   const { language, setLanguage, t } = useI18n();
   const [isOpen, setIsOpen] = useState(false);
 
-  const languageLabels = useMemo<Record<SupportedLanguage, string>>(
-    () => ({
-      zh: t("languageZh"),
-      en: "English",
-      ja: t("languageJa"),
-      th: t("languageTh"),
-    }),
-    [t],
-  );
+  const localizedLabels = useMemo<Record<SupportedLanguage, string>>(() => {
+    switch (language) {
+      case "zh":
+        return {
+          zh: "中文",
+          en: "英文",
+          ja: "日文",
+          th: "泰文",
+        };
+      case "ja":
+        return {
+          zh: "中国語",
+          en: "英語",
+          ja: "日本語",
+          th: "タイ語",
+        };
+      case "th":
+        return {
+          zh: "ภาษาจีน",
+          en: "ภาษาอังกฤษ",
+          ja: "ภาษาญี่ปุ่น",
+          th: "ภาษาไทย",
+        };
+      case "en":
+      default:
+        return {
+          zh: "Chinese",
+          en: "English",
+          ja: "Japanese",
+          th: "Thai",
+        };
+    }
+  }, [language]);
 
-  const compactLabels = useMemo<Record<SupportedLanguage, string>>(
-    () => ({
-      zh: "中文",
-      en: "EN",
-      ja: "日本語",
-      th: "ไทย",
-    }),
-    [],
-  );
+  const compactLabels = useMemo<Record<SupportedLanguage, string>>(() => {
+    switch (language) {
+      case "zh":
+        return {
+          zh: "中文",
+          en: "英文",
+          ja: "日文",
+          th: "泰文",
+        };
+      case "ja":
+        return {
+          zh: "中国語",
+          en: "英語",
+          ja: "日本語",
+          th: "タイ語",
+        };
+      case "th":
+        return {
+          zh: "จีน",
+          en: "อังกฤษ",
+          ja: "ญี่ปุ่น",
+          th: "ไทย",
+        };
+      case "en":
+      default:
+        return {
+          zh: "Chinese",
+          en: "English",
+          ja: "Japanese",
+          th: "Thai",
+        };
+    }
+  }, [language]);
 
   return (
     <div className="relative ml-auto w-fit">
@@ -51,6 +105,7 @@ export function AuthLanguageSelector() {
                 key={entry}
                 type="button"
                 role="menuitemradio"
+                aria-label={selfLabels[entry]}
                 aria-checked={language === entry}
                 onClick={() => {
                   setLanguage(entry);
@@ -62,7 +117,7 @@ export function AuthLanguageSelector() {
                     : "text-slate-600 hover:bg-stone-50 hover:text-slate-900"
                 }`}
               >
-                {languageLabels[entry]}
+                {localizedLabels[entry]}
               </button>
             ))}
           </div>
