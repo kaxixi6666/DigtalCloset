@@ -14,6 +14,8 @@ import { RegisterScreen } from "./components/screens/RegisterScreen";
 import { MarketplaceDetailScreen } from "./components/screens/MarketplaceDetailScreen";
 import { hasAuthToken } from "./auth";
 
+const routerBasename = import.meta.env.BASE_URL;
+
 function AuthRedirect() {
   return <Navigate to={hasAuthToken() ? "/profile" : "/login"} replace />;
 }
@@ -72,4 +74,6 @@ export const router = createBrowserRouter([
     path: "/register",
     Component: RegisterScreen,
   },
-]);
+], {
+  basename: routerBasename,
+});
