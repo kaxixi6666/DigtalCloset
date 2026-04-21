@@ -16,7 +16,8 @@ import { MarketplaceDetailScreen } from "./components/screens/MarketplaceDetailS
 import { ProfileEditScreen } from "./components/screens/ProfileEditScreen";
 import { hasAuthSession } from "./auth";
 
-const routerBasename = import.meta.env.BASE_URL;
+const viteBaseUrl = import.meta.env.BASE_URL;
+const routerBasename = viteBaseUrl.startsWith(".") ? "/" : viteBaseUrl;
 
 function AuthRedirect() {
   return <Navigate to={hasAuthSession() ? "/profile" : "/login"} replace />;

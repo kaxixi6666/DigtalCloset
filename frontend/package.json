@@ -4,9 +4,9 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "android:build": "VITE_DEPLOY_BASE=./ npm run build && npx cap sync android",
+    "android:build": "VITE_DEPLOY_BASE=./ VITE_NATIVE_API_BASE_URL=https://digital-closet-api.onrender.com npm run build && npx cap sync android",
     "android:open": "npx cap open android",
-    "android:sync": "VITE_DEPLOY_BASE=./ npm run build && npx cap sync android",
+    "android:sync": "VITE_DEPLOY_BASE=./ VITE_NATIVE_API_BASE_URL=https://digital-closet-api.onrender.com npm run build && npx cap sync android",
     "build": "vite build",
     "cap:sync": "npm run build && npx cap sync",
     "dev": "vite",
