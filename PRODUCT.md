@@ -1,91 +1,103 @@
-# Product Overview
+# 产品介绍
 
-## Product Name
+## 产品名称
 
 Closet+
 
-## Product Summary
+## 产品定位
 
-Closet+ is a mobile-first digital wardrobe and second-hand clothing marketplace.
+Closet+ 是一个移动端优先的数字衣橱与二手服饰交易应用。它把个人衣橱管理、穿搭组合、衣物价值记录、二手发布和买卖沟通放在同一个轻量级应用体验中。
 
-The product combines personal closet management, outfit planning, resale discovery, and lightweight social interaction in one interface.
+产品适合希望整理衣物、减少重复购买、提高衣物利用率，并愿意转售闲置服饰的用户。
 
-## Core Product Goals
 
-- help users organize and understand their wardrobe
-- make outfit creation simple and visual
-- support second-hand buying and selling flows
-- provide a lightweight, app-like experience across devices
-- support multilingual usage for English, Simplified Chinese, and Japanese users
+## 核心目标
 
-## Main User Features
+- 帮助用户结构化管理衣橱资产
+- 让衣物新增、查看、编辑和删除流程简单直接
+- 记录穿着次数和评分，辅助用户理解衣物使用价值
+- 支持将已有衣物快速发布到二手市场
+- 提供收藏、商品详情留言和基础聊天能力
+- 支持多语言用户使用，包括 English、简体中文、日本语
+- 支持免费会员和高级会员的容量差异展示
 
-### Closet Management
 
-- browse clothing items in a mobile-friendly card grid
-- filter items by season or category
-- view estimated closet value
-- add new items with image upload or camera capture
-- store category, season, color, date, and price data
+## 主要功能
 
-### Item Detail
+### 账号与用户
 
-- view large item imagery
-- inspect category, season, purchase date, price, and wear count
-- mark an item as worn
-- send an item to the outfit builder
-- list an item for sale
-- delete an item
+- 邮箱密码登录和注册
+- 邮箱或手机号验证码登录
+- 邮箱或手机号验证码注册
+- 登录后保护主要应用页面
+- 本地保存登录态，并在 API 请求中携带当前用户邮箱标识
 
-### Add Item Flow
 
-- upload or capture clothing photos
-- enter category, season, color, purchase date, and price
-- save directly into the user closet
+### 衣橱管理
 
-### Outfit Builder
+- 以移动端卡片网格浏览衣物
+- 新增衣物时填写名称、分类、颜色、季节、购买日期、价格和币种
+- 支持图片上传或相机拍摄后保存
+- 查看衣物详情，包括图片、分类、颜色、季节、购买日期、价格、穿着次数和评分
+- 编辑衣物信息
+- 删除衣物，并同步移除相关市场发布和搭配引用
+- 记录一次穿着
+- 给衣物评分
 
-- select multiple clothing items
-- preview selected pieces together
-- clear selection or save an outfit
 
-### Marketplace
+### 搭配管理
 
-- browse second-hand listings
-- filter by price, distance, and season
-- switch between all listings and nearby listings
-- favorite listings
+- 从衣橱选择多个衣物创建搭配
+- 保存搭配名称和包含的衣物
+- 查看已保存搭配
+- 删除不再需要的搭配
 
-### Favorites
 
-- view favorited marketplace items in a two-column grid
+### 二手市场
 
-### Chat
+- 浏览二手服饰列表
+- 查看商品详情和卖家信息
+- 从自己的衣物一键发布到市场
+- 收藏或取消收藏市场商品
+- 查看收藏列表
+- 在商品详情中发送和查看留言
 
-- send and view marketplace-style messages
 
-### Profile
+### 聊天
 
-- show profile summary and account statistics
-- navigate to closet, listings, favorites, and settings
-- log out back to the login screen
+- 发送和展示基础聊天消息
+- 消息与当前用户关联并由后端持久化
 
-### Settings
 
-- switch language manually
-- save language preference locally
+### 个人资料
 
-### Authentication
+- 展示用户名、邮箱、头像和统计数据
+- 编辑用户名、性别、生日和地址
+- 更新头像
+- 查看衣物数量、发布数量和收藏数量
+- 从个人页进入衣橱、发布、收藏、设置和会员页面
 
-- login and register flows
-- client-side validation
-- loading and error feedback
 
-## Product Experience Principles
+### 会员
 
-- mobile-first layout
-- clean and minimal visual style
-- card-based information presentation
-- simple navigation and low-friction actions
-- app-like behavior in a web stack
-- multilingual support by default
+- 查看当前会员方案、状态、开始时间和到期时间
+- 免费用户限制为 50 件衣物、每件 1 张照片
+- 高级会员限制为 300 件衣物、每件 5 张照片
+- 支持季度和年度会员状态展示
+
+
+### 多语言
+
+- 支持 English、简体中文、日本语
+- 初始语言可根据系统语言判断
+- 用户可在设置页手动切换语言
+- 语言偏好保存到后端，并同步到本地体验
+
+
+## 用户体验原则
+
+- 移动端优先，页面结构适合手机使用
+- 主流程低摩擦，新增、编辑、出售、收藏等动作路径短
+- 使用卡片、底部导航和详情页承载核心信息
+- 视觉风格保持轻量、干净、生活方式化
+- 产品能力围绕真实衣橱使用场景组织，而不是单纯的数据录入

@@ -1,132 +1,204 @@
-# Technical Overview
+# 系统架构介绍
 
-## Current Technical Architecture
+## 架构总览
 
-### Frontend
+Closet+ 使用前后端分离架构：
 
-- Stack: React + Vite + TypeScript
-- Mobile packaging: Capacitor with Android project scaffolding in `frontend/android`
-- Styling: utility-first Tailwind classes with custom neutral palette and mobile-first layouts
-- Routing: `react-router`
-- State:
-  - screen-level form state with React hooks such as `useState`
-  - shared app data through `AppDataProvider`
-  - language state through `I18nProvider`
-- API access:
-  - shared request helpers in `frontend/src/app/api.ts`
-  - `axios` is used for auth form flows such as login and register
-- UI coverage:
-  - closet
-  - item detail
-  - add item
-  - outfit builder
-  - marketplace
-  - favorites
-  - chat
-  - profile
-  - settings
-  - login
-  - register
-- Localization:
-  - supported languages: English, Simplified Chinese, Japanese
-  - system locale detection with English fallback
-  - language preference saved locally
+- 前端负责移动端优先的应用界面、路由、交互状态和本地体验
+- 后端负责认证、业务 API、数据读写和启动时数据库初始化
+- PostgreSQL 负责持久化用户、衣物、市场、搭配、聊天和会员数据
+- Docker Compose 可在本地或服务器上同时运行 Caddy、FastAPI 和 PostgreSQL
 
-Important frontend files:
+```text
+User
+  |
+  v
+React + Vite frontend
+  |
+  | /api/*
+  v
+FastAPI backend
+  |
+  v
+PostgreSQL
+```
 
-- `frontend/src/app/App.tsx`
-- `frontend/src/app/routes.tsx`
-- `frontend/src/app/app-data.tsx`
-- `frontend/src/app/i18n.tsx`
-- `frontend/src/app/api.ts`
-- `frontend/capacitor.config.json`
-- `frontend/android/`
-- `frontend/src/app/components/screens/`
 
-### Backend
+## 前端架构
 
-- Stack: FastAPI + Python
-- Database driver: `psycopg` for PostgreSQL
-- Current structure: single-file API entry in `backend/main.py`
-- Responsibilities:
-  - initialize database tables on startup
-  - seed starter data
-  - expose REST endpoints for all major product flows
-  - persist user-facing interactions such as auth, settings, outfits, chat, and marketplace actions
+### 技术栈
 
-Current backend API areas:
+- React + TypeScript
+- Vite
+- React Router
+- Tailwind CSS
+- Capacitor Android
+- Vitest + Testing Library
 
-- bootstrap data
-- item retrieval and creation
-- item deletion and wear count updates
-- marketplace listing creation and favorite toggles
-- outfit creation
-- chat message persistence
-- language preference persistence
-- login and register
+### 关键模块
 
-Important backend files:
+- `frontend/src/app/routes.tsx`: 页面路由和登录保护
+- `frontend/src/app/App.tsx`: 应用入口组件
+- `frontend/src/app/app-data.tsx`: 全局业务数据 Provider
+- `frontend/src/app/api.ts`: API 请求封装，兼容 Web 和 Capacitor Native
+- `frontend/src/app/auth.ts`: 登录态读写和用户标识
+- `frontend/src/app/i18n.tsx`: 多语言状态和文案读取
+- `frontend/src/app/components/screens/`: 主要页面组件
+- `frontend/src/app/components/ui/`: 复用 UI 组件
 
-- `backend/main.py`
-- `backend/requirements.txt`
-- `backend/Dockerfile`
-- `backend/app/`
+### 前端数据流
 
-### Database
+1. 登录成功后，本地保存用户会话
+2. 受保护页面通过 `RequireAuth` 判断登录态
+3. `AppDataProvider` 调用 `/api/bootstrap` 拉取当前用户的衣橱、市场、搭配、聊天、个人资料、设置和会员信息
+4. 用户操作通过 `api.ts` 调用后端接口
+5. 接口成功后前端更新本地状态，保持界面即时响应
 
-- Engine: PostgreSQL
-- Local Docker service name: `db`
-- Default Docker database:
-  - database: `closetplus`
-  - user: `closetplus`
-- Connection string source: `DATABASE_URL`
-- Local default connection string:
+### API 基础地址
+
+- Web 环境默认使用相对路径 `/api/*`
+- 浏览器部署可通过 `VITE_API_BASE_URL` 指定后端地址
+- Capacitor Native 环境使用 `VITE_NATIVE_API_BASE_URL`，否则回退到 `VITE_API_BASE_URL`
+
+
+## 后端架构
+
+### 技术栈
+
+- FastAPI
+- Python
+- psycopg
+- PostgreSQL
+- Uvicorn
+
+### 关键模块
+
+- `backend/main.py`: FastAPI 应用创建、CORS、router 注册、健康检查和 bootstrap API
+- `backend/app/db.py`: PostgreSQL 连接、事务、查询和执行工具
+- `backend/app/init_db.py`: 数据表创建、兼容性字段迁移和种子数据
+- `backend/app/routers/`: API 路由层
+- `backend/app/services/`: 业务逻辑层
+
+### Router 分层
+
+- `auth.py`: 登录、注册、验证码发送、验证码登录和验证码注册
+- `items.py`: 衣物查询、新增、编辑、删除、穿着记录、评分和发布出售
+- `marketplace.py`: 市场商品详情、收藏和商品留言
+- `outfits.py`: 搭配创建和删除
+- `chat.py`: 聊天消息创建
+- `profile.py`: 个人资料和头像更新
+- `settings.py`: 语言设置更新
+- `membership.py`: 会员信息、开发环境升级和重置接口
+
+### 后端请求模式
+
+受保护接口通过请求头 `X-Closet-User-Email` 定位当前用户。前端在登录后从本地会话读取邮箱，并由 `api.ts` 自动追加该请求头。
+
+
+## 数据库架构
+
+数据库使用 PostgreSQL。连接地址由 `DATABASE_URL` 提供，本地默认值为：
 
 ```text
 postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus
 ```
 
-Current schema areas:
+主要数据表：
 
-- `users`
-- `settings`
-- `closet_items`
-- `marketplace_listings`
-- `outfits`
-- `outfit_items`
-- `chat_messages`
+- `users`: 用户账号、资料、头像和会员字段
+- `verification_codes`: 邮箱或手机号验证码
+- `settings`: 用户语言偏好
+- `closet_items`: 衣橱衣物
+- `marketplace_listings`: 二手市场商品
+- `marketplace_favorites`: 用户收藏的市场商品
+- `marketplace_messages`: 市场商品留言
+- `outfits`: 搭配记录
+- `outfit_items`: 搭配和衣物的关联
+- `chat_messages`: 基础聊天消息
 
-### Container Architecture
+`backend/app/init_db.py` 会在应用启动时执行 `CREATE TABLE IF NOT EXISTS` 和必要的 `ALTER TABLE ADD COLUMN IF NOT EXISTS`，用于保持本地开发数据库兼容。
 
-`docker-compose.yml` defines three services:
 
-- `caddy`: public web entrypoint that serves the built frontend and proxies API traffic
+## API 结构
+
+主要接口前缀：
+
+- `/healthz`: 健康检查
+- `/api/bootstrap`: 当前用户首屏数据
+- `/api/auth/*`: 认证和验证码
+- `/api/items/*`: 衣物管理
+- `/api/marketplace/*`: 市场商品、收藏和留言
+- `/api/outfits/*`: 搭配
+- `/api/chat/*`: 聊天
+- `/api/profile/*`: 个人资料
+- `/api/settings/*`: 设置
+- `/api/membership/*`: 会员
+
+更细的接口说明见 [docs/api.md](docs/api.md)。
+
+
+## 部署架构
+
+### Docker Compose
+
+`docker-compose.yml` 定义三个主要服务：
+
+- `caddy`: 对外入口，服务构建后的前端静态文件，并代理 API 请求
+- `backend`: FastAPI 后端服务
 - `db`: PostgreSQL 16
-- `backend`: FastAPI API container
 
-Persistent database storage is provided by the named Docker volume:
+持久化卷：
 
 - `postgres_data`
+- `caddy_data`
+- `caddy_config`
 
-### CI/CD Architecture
+启动：
 
-The repository includes GitHub Actions workflows for continuous integration and continuous deployment.
+```bash
+docker compose up --build
+```
 
-- CI workflow: `.github/workflows/ci.yml`
-  - installs frontend dependencies
-  - builds the Vite frontend
-  - installs backend dependencies
-  - validates the FastAPI entry module with `py_compile`
-  - validates the Docker Compose configuration
-- CD workflow: `.github/workflows/deploy.yml`
-  - runs only after the CI workflow succeeds for a push to `main`
-  - joins your Tailscale network from the GitHub Actions runner by using a Tailscale OAuth client
-  - copies the repository to the remote machine over SSH with `rsync`
-  - runs `docker compose up -d --build` on the remote machine
+访问：
 
-## Development Workflow
+- 应用入口: `http://localhost`
+- PostgreSQL: `localhost:5432`
 
-### Frontend
+设置真实域名时，可配置 `APP_DOMAIN`，Caddy 会作为统一入口处理 Web 和 API 流量。
+
+
+## 云部署
+
+仓库包含 Render 与 Netlify 相关配置：
+
+- `render.yaml`: Render 后端 Blueprint
+- `netlify.toml`: Netlify 前端配置
+
+Render 后端要点：
+
+- Root directory: `backend`
+- Start command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+- Health check path: `/healthz`
+- 设置 `DATABASE_URL`
+- 设置 `CORS_ALLOW_ORIGINS` 为前端部署域名
+
+Netlify 前端要点：
+
+- 设置 `VITE_API_BASE_URL` 为 Render 后端地址
+
+
+## CI/CD
+
+GitHub Actions 工作流位于 `.github/workflows/`：
+
+- `ci.yml`: 安装依赖、构建前端、检查后端入口模块、验证 Docker Compose 配置
+- `deploy.yml`: CI 成功后通过 Tailscale 和 SSH 同步代码并执行 Docker Compose 部署
+- `pages.yml`: GitHub Pages 相关构建发布流程
+
+
+## 本地开发命令
+
+前端：
 
 ```bash
 cd frontend
@@ -134,140 +206,27 @@ npm install
 npm run dev
 ```
 
-### Android Packaging with Capacitor
+前端检查：
 
-The frontend can still run as a normal web app, and the same built assets can also be packaged as an Android app through Capacitor.
+```bash
+cd frontend
+npm run lint
+npm run test
+```
 
-Common commands:
+后端：
+
+```bash
+docker compose up db -d
+pip install -r backend/requirements.txt
+export DATABASE_URL=postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus
+uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Android 打包同步：
 
 ```bash
 cd frontend
 npm run android:sync
 npm run android:open
 ```
-
-Workflow:
-
-1. `npm run android:sync` builds the Vite app and copies the web assets into `frontend/android`
-2. `npm run android:open` opens the generated Android project in Android Studio
-3. In Android Studio, use `Build > Build Bundle(s) / APK(s) > Build APK(s)` or create an AAB for Play Store distribution
-
-API configuration for native builds:
-
-- Web builds can continue using relative `/api/*` requests
-- Native Capacitor builds need an absolute backend base URL because `/api/*` does not automatically resolve to the remote server inside the Android WebView
-- Set `VITE_NATIVE_API_BASE_URL` before running `npm run android:sync`
-- Example: `VITE_NATIVE_API_BASE_URL=http://puritsdlab`
-- Example file: `frontend/.env.production.example`
-
-### Backend
-
-```bash
-docker compose up db -d
-source ~/miniconda3/etc/profile.d/conda.sh
-conda activate digitalcloset
-pip install -r backend/requirements.txt
-export DATABASE_URL=postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus
-uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-Render deployment notes:
-
-- Blueprint file: `render.yaml`
-- Backend root directory on Render: `backend`
-- Start command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
-- Health check path: `/healthz`
-- Set `CORS_ALLOW_ORIGINS` to the deployed Netlify frontend origin
-- Set Netlify `VITE_API_BASE_URL` to the deployed Render backend origin
-
-### Full Stack with Docker
-
-```bash
-docker compose up --build
-```
-
-Access points:
-
-- App entrypoint: `http://localhost`
-- Backend API inside Docker: `backend:8000`
-- PostgreSQL: `localhost:5432`
-
-For a real hostname, set `APP_DOMAIN` before `docker compose up -d --build`.
-
-Example:
-
-```bash
-export APP_DOMAIN=closet.example.com
-docker compose up -d --build
-```
-
-For GitHub Actions deployment, set the repository variable `APP_DOMAIN` to the same hostname.
-
-With a real domain pointed at the server, Caddy will serve the site on HTTPS automatically.
-
-Stop:
-
-```bash
-docker compose down
-```
-
-## Remote Access
-
-The project is set up to support remote access to the development machine through:
-
-- SSH
-- Tailscale
-
-## CI/CD Setup
-
-To enable automatic deployment from GitHub Actions, configure the following repository secrets:
-
-- `DEPLOY_HOST`: remote private deployment host, such as a MagicDNS hostname or other private hostname
-- `DEPLOY_USER`: remote Linux username
-- `DEPLOY_SSH_KEY`: private SSH key used by GitHub Actions to connect to the server
-- `TS_OAUTH_CLIENT_ID`: Tailscale OAuth client ID
-- `TS_OAUTH_SECRET`: Tailscale OAuth client secret
-
-Optional repository variables:
-
-- `DEPLOY_PORT`: SSH port, defaults to `22`
-- `DEPLOY_PATH`: remote project path, defaults to `~/digitalcloset`
-- `TAILSCALE_TAGS`: tags assigned to the ephemeral GitHub Actions node, defaults to `tag:ci`
-- `APP_DOMAIN`: public hostname for the app, such as `closet.example.com`
-
-Deployment host guidance:
-
-- prefer a private MagicDNS hostname or another private hostname over exposing a raw machine IP
-- keep deployment traffic inside the Tailscale network when possible
-- avoid documenting or hardcoding personal desktop IP addresses in repository files
-
-Remote machine requirements:
-
-- Docker and Docker Compose plugin installed
-- remote user can run `docker compose` without interactive sudo
-- the target path exists or can be created by the remote user
-- the machine is online in your Tailscale network
-- SSH access is available from the GitHub Actions runner after it joins Tailscale
-
-Deployment flow:
-
-1. Push code to `main`
-2. GitHub Actions runs CI
-3. If CI succeeds, GitHub Actions joins your Tailscale network
-4. The repository is synchronized to the deployment path
-5. Docker Compose rebuilds and restarts the application
-
-Tailscale requirements:
-
-1. Create a reusable tag for CI runners, for example `tag:ci`
-2. Create a Tailscale OAuth client with the writable `auth_keys` scope
-3. Allow that OAuth client to issue nodes with the same tag used in `TAILSCALE_TAGS`
-4. Store the OAuth client ID and secret in the GitHub repository secrets listed above
-
-## Notes
-
-- Frontend API requests use `/api/*`
-- Vite proxies local frontend API calls to `http://127.0.0.1:8000`
-- Docker deployments use Caddy as the external entrypoint so users can access the app through a single URL without exposing a frontend dev server
-- Authentication UI currently stores a local token after successful login
-- PostgreSQL credentials should not be committed to Git-tracked config beyond local development defaults
