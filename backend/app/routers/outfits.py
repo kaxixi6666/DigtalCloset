@@ -19,6 +19,7 @@ class OutfitCreate(BaseModel):
 
 @router.post("/api/outfits")
 def create_outfit(payload: OutfitCreate, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+    """Create an outfit for the authenticated user from the submitted item ids."""
     with get_db() as connection:
         user = auth_service.require_user(connection, x_closet_user_email)
         return outfit_service.create_outfit(connection, user["id"], payload.name, payload.item_ids)
@@ -26,6 +27,7 @@ def create_outfit(payload: OutfitCreate, x_closet_user_email: str | None = Heade
 
 @router.delete("/api/outfits/{outfit_id}")
 def delete_outfit(outfit_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, bool]:
+    """Delete one outfit owned by the authenticated user."""
     with get_db() as connection:
         user = auth_service.require_user(connection, x_closet_user_email)
         return outfit_service.delete_outfit(connection, user["id"], outfit_id)

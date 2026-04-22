@@ -17,10 +17,12 @@ SUPPORTED_ITEM_SCORES = {100, 80, 60, 30, 0}
 
 
 def to_bool(value: Any) -> bool:
+    """Convert database truthy values to a response boolean."""
     return bool(value)
 
 
 def parse_item(row: dict[str, Any]) -> dict[str, Any]:
+    """Serialize a closet item row into the frontend item shape."""
     return {
         "id": row["id"],
         "name": row["name"],
@@ -39,6 +41,7 @@ def parse_item(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def parse_listing(row: dict[str, Any]) -> dict[str, Any]:
+    """Serialize a marketplace listing row into the frontend listing shape."""
     return {
         "id": row["id"],
         "itemId": row["item_id"],
@@ -60,6 +63,7 @@ def parse_listing(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def get_item_by_id(connection: Connection[Any], item_id: str) -> dict[str, Any]:
+    """Return one closet item or raise a 404 when it does not exist."""
     row = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s", (item_id,))
     if not row:
         raise HTTPException(status_code=404, detail="Item not found")
@@ -67,6 +71,7 @@ def get_item_by_id(connection: Connection[Any], item_id: str) -> dict[str, Any]:
 
 
 def is_premium(membership_type: str, membership_expires_at: datetime | None) -> bool:
+    """Return whether a paid membership type has not expired."""
     if membership_type not in ["quarterly", "yearly"]:
         return False
     if membership_expires_at is None:
@@ -74,12 +79,13 @@ def is_premium(membership_type: str, membership_expires_at: datetime | None) -> 
     return membership_expires_at > datetime.utcnow()
 
 def get_item_limit(membership_type: str, is_premium: bool) -> int:
+    """Return the closet item limit for the current premium state."""
     if is_premium:
         return 300
     return 50
 
 def create_item(connection: Connection[Any], user_id: int, payload: Any) -> dict[str, Any]:
-    # Check user's membership status and item limit
+    """Create a closet item after enforcing the user's membership item limit."""
     user = fetch_one(connection, "SELECT membership_type, membership_expires_at FROM users WHERE id = %s", (user_id,))
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -89,7 +95,6 @@ def create_item(connection: Connection[Any], user_id: int, payload: Any) -> dict
     premium_status = is_premium(membership_type, membership_expires_at)
     item_limit = get_item_limit(membership_type, premium_status)
     
-    # Count current items
     current_count = fetch_one(connection, "SELECT COUNT(*) FROM closet_items WHERE user_id = %s", (user_id,))
     current_item_count = current_count[0] if current_count else 0
     
@@ -128,6 +133,7 @@ def create_item(connection: Connection[Any], user_id: int, payload: Any) -> dict
 
 
 def update_item(connection: Connection[Any], user_id: int, item_id: str, payload: Any) -> dict[str, Any]:
+    """Update a closet item and keep its marketplace listing fields in sync."""
     current = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user_id))
     if not current:
         raise HTTPException(status_code=404, detail="Item not found")
@@ -191,6 +197,7 @@ def update_item(connection: Connection[Any], user_id: int, item_id: str, payload
 
 
 def delete_item(connection: Connection[Any], user_id: int, item_id: str) -> dict[str, bool]:
+    """Delete a closet item and remove related listing and outfit links."""
     execute(connection, "DELETE FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user_id))
     execute(connection, "DELETE FROM marketplace_listings WHERE item_id = %s", (item_id,))
     execute(connection, "DELETE FROM outfit_items WHERE item_id = %s", (item_id,))
@@ -198,6 +205,7 @@ def delete_item(connection: Connection[Any], user_id: int, item_id: str) -> dict
 
 
 def mark_item_worn(connection: Connection[Any], user_id: int, item_id: str) -> dict[str, Any]:
+    """Increment an owned closet item's wear count and return the updated item."""
     execute(
         connection,
         "UPDATE closet_items SET wear_count = wear_count + 1 WHERE id = %s AND user_id = %s",
@@ -210,6 +218,7 @@ def mark_item_worn(connection: Connection[Any], user_id: int, item_id: str) -> d
 
 
 def score_item(connection: Connection[Any], user_id: int, item_id: str, score: int) -> dict[str, Any]:
+    """Persist one supported score value on an owned closet item."""
     if score not in SUPPORTED_ITEM_SCORES:
         raise HTTPException(status_code=400, detail="Unsupported score")
     execute(
@@ -224,6 +233,7 @@ def score_item(connection: Connection[Any], user_id: int, item_id: str, score: i
 
 
 def sell_item(connection: Connection[Any], user: dict[str, Any], item_id: str, payload: Any) -> dict[str, Any]:
+    """Create a marketplace listing for an item or update its existing listing price."""
     item = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user["id"]))
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")

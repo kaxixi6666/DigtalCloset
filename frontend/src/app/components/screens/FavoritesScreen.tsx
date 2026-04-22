@@ -2,6 +2,7 @@ import { useAppData } from "../../app-data";
 import { formatPriceByLanguage } from "../../currency";
 import { useI18n } from "../../i18n";
 
+/** Renders favorited marketplace listings. */
 export function FavoritesScreen() {
   const { language, t } = useI18n();
   const { marketplaceItems } = useAppData();

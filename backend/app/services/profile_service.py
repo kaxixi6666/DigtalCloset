@@ -9,12 +9,14 @@ from app.db import execute, fetch_one
 
 
 def normalize_avatar_url(avatar_url: str | None) -> str | None:
+    """Normalize blank avatar URLs to null while preserving non-empty URLs."""
     if avatar_url is not None and not avatar_url.strip():
         return None
     return avatar_url
 
 
 def normalize_optional_text(value: str | None) -> str | None:
+    """Trim optional profile text and store blank values as null."""
     if value is None:
         return None
     trimmed = value.strip()
@@ -22,6 +24,7 @@ def normalize_optional_text(value: str | None) -> str | None:
 
 
 def serialize_profile_user(user: dict[str, Any]) -> dict[str, Any]:
+    """Serialize a user row into the profile response shape."""
     return {
         "id": user["id"],
         "username": user["username"],
@@ -34,6 +37,7 @@ def serialize_profile_user(user: dict[str, Any]) -> dict[str, Any]:
 
 
 def update_profile_avatar(connection: Connection[Any], user_id: int, avatar_url: str | None) -> dict[str, Any]:
+    """Update a user's avatar URL and return the serialized profile."""
     execute(
         connection,
         "UPDATE users SET avatar_url = %s WHERE id = %s",
@@ -53,6 +57,7 @@ def update_profile_details(
     birthday: str | None,
     address: str | None,
 ) -> dict[str, Any]:
+    """Update editable profile fields and keep the current username when blank."""
     current = fetch_one(connection, "SELECT id, username, email, avatar_url, gender, birthday, address FROM users WHERE id = %s", (user_id,))
     if not current:
         raise HTTPException(status_code=404, detail="User not found")

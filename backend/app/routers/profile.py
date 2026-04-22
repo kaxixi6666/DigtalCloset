@@ -29,6 +29,7 @@ def update_profile_avatar(
     payload: ProfileAvatarUpdate,
     x_closet_user_email: str | None = Header(default=None),
 ) -> dict[str, Any]:
+    """Update the authenticated user's profile avatar URL."""
     avatar_url = payload.avatarUrl if payload.avatarUrl is not None else payload.avatar_url
     normalized_avatar_url = profile_service.normalize_avatar_url(avatar_url)
     with get_db() as connection:
@@ -41,6 +42,7 @@ def update_profile_details(
     payload: ProfileDetailsUpdate,
     x_closet_user_email: str | None = Header(default=None),
 ) -> dict[str, Any]:
+    """Update editable profile fields for the authenticated user."""
     with get_db() as connection:
         user = auth_service.require_user(connection, x_closet_user_email)
         return profile_service.update_profile_details(

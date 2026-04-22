@@ -11,6 +11,7 @@ from app.services.item_service import parse_listing
 
 
 def parse_marketplace_message(row: dict[str, Any]) -> dict[str, Any]:
+    """Serialize a marketplace message row into the frontend message shape."""
     return {
         "id": str(row["id"]),
         "listingId": row["listing_id"],
@@ -22,6 +23,7 @@ def parse_marketplace_message(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def toggle_marketplace_favorite(connection: Connection[Any], user: dict[str, Any], listing_id: str) -> dict[str, Any]:
+    """Toggle one user's favorite link for a marketplace listing."""
     listing = fetch_one(
         connection,
         "SELECT id FROM marketplace_listings WHERE id = %s",
@@ -61,6 +63,7 @@ def toggle_marketplace_favorite(connection: Connection[Any], user: dict[str, Any
 
 
 def get_marketplace_listing(connection: Connection[Any], user: dict[str, Any], listing_id: str) -> dict[str, Any]:
+    """Return a listing with viewer favorite state and source item details."""
     row = fetch_one(
         connection,
         """
@@ -86,6 +89,7 @@ def get_marketplace_listing(connection: Connection[Any], user: dict[str, Any], l
 
 
 def get_marketplace_messages(connection: Connection[Any], listing_id: str) -> list[dict[str, Any]]:
+    """Return all messages for an existing marketplace listing."""
     listing = fetch_one(connection, "SELECT id FROM marketplace_listings WHERE id = %s", (listing_id,))
     if not listing:
         raise HTTPException(status_code=404, detail="Listing not found")
@@ -111,6 +115,7 @@ def create_marketplace_message(
     listing_id: str,
     text: str,
 ) -> dict[str, Any]:
+    """Insert a marketplace message for an existing listing."""
     listing = fetch_one(connection, "SELECT id FROM marketplace_listings WHERE id = %s", (listing_id,))
     if not listing:
         raise HTTPException(status_code=404, detail="Listing not found")

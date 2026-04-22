@@ -25,6 +25,7 @@ function buildUrl(path: string) {
 }
 
 function formatErrorData(data: unknown) {
+  // HTML responses usually mean the frontend dev server handled an API URL.
   if (typeof data === "string") {
     if (data.trim().startsWith("<!DOCTYPE html") || data.trim().startsWith("<html")) {
       return "API request returned the frontend HTML. Check the API base URL or proxy configuration.";
@@ -54,6 +55,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       throw new Error("Native API base URL is not configured. Set VITE_NATIVE_API_BASE_URL before syncing Android.");
     }
 
+    // CapacitorHttp accepts structured data, while browser fetch receives a JSON string body.
     const nativeBody =
       typeof init?.body === "string" && init.body.length > 0
         ? JSON.parse(init.body)
@@ -86,6 +88,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+/** API client methods for the backend routes used by the app. */
 export const api = {
   bootstrap: () => request<BootstrapResponse>("/api/bootstrap"),
   getItem: (itemId: string) => request<ClosetItem>(`/api/items/${itemId}`),

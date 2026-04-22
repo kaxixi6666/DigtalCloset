@@ -6,6 +6,7 @@ from app.db import execute, get_db, scalar
 
 
 def init_db() -> None:
+    """Create missing tables, apply additive schema changes, and seed the demo dataset."""
     with get_db() as connection:
         execute(
             connection,

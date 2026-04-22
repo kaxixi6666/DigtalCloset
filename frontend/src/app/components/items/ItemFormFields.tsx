@@ -34,6 +34,7 @@ interface ItemFormFieldsProps {
 }
 
 function getLocalizedSeasonLabel(season: string, t: (key: string) => string) {
+  // The app stores "Autumn" but accepts existing "Fall" values as the same season.
   if (season === "Spring") return t("spring");
   if (season === "Summer") return t("summer");
   if (season === "Autumn" || season === "Fall") return t("autumn");
@@ -43,6 +44,7 @@ function getLocalizedSeasonLabel(season: string, t: (key: string) => string) {
 
 function getCustomCategoryStorageKey() {
   const userEmail = getAuthUserEmail()?.trim().toLowerCase();
+  // Custom categories are scoped per signed-in email when a session is available.
   return userEmail ? `${CUSTOM_CATEGORY_STORAGE_KEY}:${userEmail}` : CUSTOM_CATEGORY_STORAGE_KEY;
 }
 
@@ -52,6 +54,7 @@ function loadCustomCategories() {
 
   try {
     const parsed = JSON.parse(stored);
+    // Ignore malformed or stale storage entries instead of surfacing them in the picker.
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0);
   } catch {
@@ -63,6 +66,7 @@ function saveCustomCategories(categories: string[]) {
   localStorage.setItem(getCustomCategoryStorageKey(), JSON.stringify(categories));
 }
 
+/** Renders shared item create/edit form fields and image upload controls. */
 export function ItemFormFields({
   value,
   onChange,

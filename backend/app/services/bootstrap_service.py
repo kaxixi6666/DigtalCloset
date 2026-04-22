@@ -10,6 +10,7 @@ from app.services.item_service import parse_item, parse_listing
 
 
 def is_premium(membership_type: str, membership_expires_at: datetime | None) -> bool:
+    """Return whether a paid membership type has not expired."""
     if membership_type not in ["quarterly", "yearly"]:
         return False
     if membership_expires_at is None:
@@ -17,12 +18,14 @@ def is_premium(membership_type: str, membership_expires_at: datetime | None) -> 
     return membership_expires_at > datetime.utcnow()
 
 def get_membership_limits(membership_type: str, is_premium: bool) -> dict[str, int]:
+    """Return item and photo limits for the current premium state."""
     if is_premium:
         return {"item_limit": 300, "photo_limit_per_item": 5}
     return {"item_limit": 50, "photo_limit_per_item": 1}
 
 
 def parse_outfit(row: dict[str, Any], item_ids: list[str]) -> dict[str, Any]:
+    """Serialize an outfit row and its ordered item ids for the frontend."""
     return {
         "id": row["id"],
         "name": row["name"],
@@ -32,6 +35,7 @@ def parse_outfit(row: dict[str, Any], item_ids: list[str]) -> dict[str, Any]:
 
 
 def parse_chat_message(row: dict[str, Any]) -> dict[str, Any]:
+    """Serialize a chat message row into the frontend message shape."""
     return {
         "id": str(row["id"]),
         "text": row["text"],
@@ -41,6 +45,7 @@ def parse_chat_message(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[str, Any]:
+    """Fetch all initial app data needed after authentication."""
     items = [
         parse_item(row)
         for row in fetch_all(
@@ -97,7 +102,6 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
         (user["id"],),
     )
 
-    # Get membership information
     membership_type = user.get("membership_type", "free")
     membership_started_at = user.get("membership_started_at")
     membership_expires_at = user.get("membership_expires_at")

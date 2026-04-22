@@ -6,6 +6,7 @@ import { useI18n } from "../../i18n";
 import { hasAuthSession, setAuthSession } from "../../auth";
 import { AuthLanguageSelector } from "../auth/AuthLanguageSelector";
 
+/** Renders password and verification-code login flows. */
 export function LoginScreen() {
   type LoginMode = "password" | "code";
   type CodeTargetMode = "email" | "phone";
@@ -36,6 +37,7 @@ export function LoginScreen() {
       : "/profile";
 
   useEffect(() => {
+    // The resend timer only runs while a code cooldown is active.
     if (countdown <= 0) return;
     const timer = window.setInterval(() => {
       setCountdown((current) => (current > 0 ? current - 1 : 0));

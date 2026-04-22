@@ -9,6 +9,7 @@ import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 
 function readFileAsDataUrl(file: File) {
+  // File inputs provide avatar data directly in browsers without Capacitor camera APIs.
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
@@ -17,6 +18,7 @@ function readFileAsDataUrl(file: File) {
   });
 }
 
+/** Renders profile editing, avatar upload, and native photo selection controls. */
 export function ProfileEditScreen() {
   const navigate = useNavigate();
   const { t } = useI18n();
@@ -72,6 +74,7 @@ export function ProfileEditScreen() {
 
   async function pickAvatar(source: "camera" | "photos") {
     if (!Capacitor.isNativePlatform()) {
+      // Browser uploads use hidden file inputs instead of native camera plugins.
       if (source === "camera") {
         cameraInputRef.current?.click();
       } else {
@@ -110,6 +113,7 @@ export function ProfileEditScreen() {
         return;
       }
       if (message.includes("cancel")) {
+        // User cancellation is not treated as an upload failure.
         return;
       }
       toast.error(t("profilePhotoUpdateError"));

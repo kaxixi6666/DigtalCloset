@@ -18,6 +18,7 @@ VERIFICATION_CODE_TTL_SECONDS = 300
 
 
 def smtp_email_enabled() -> bool:
+    """Return whether all required SMTP environment variables are configured."""
     return bool(
         os.getenv("SMTP_HOST")
         and os.getenv("SMTP_PORT")
@@ -28,6 +29,7 @@ def smtp_email_enabled() -> bool:
 
 
 def send_verification_email(recipient: str, code: str, purpose: str) -> None:
+    """Send a verification code by SMTP using the configured mail server."""
     host = os.getenv("SMTP_HOST")
     port_raw = os.getenv("SMTP_PORT")
     username = os.getenv("SMTP_USERNAME")
@@ -71,6 +73,7 @@ def send_verification_email(recipient: str, code: str, purpose: str) -> None:
 
 
 def normalize_phone(phone: str) -> str:
+    """Keep digits and one leading plus sign in a phone login value."""
     normalized = "".join(character for character in phone if character.isdigit() or character == "+")
     if normalized.startswith("+"):
         normalized = f"+{''.join(character for character in normalized[1:] if character.isdigit())}"
@@ -82,6 +85,7 @@ def normalize_phone(phone: str) -> str:
 
 
 def build_phone_login_email(phone: str) -> str:
+    """Build the synthetic email address used to store phone-based accounts."""
     normalized_digits = normalize_phone(phone).replace("+", "")
     return f"phone-{normalized_digits}@mock.local"
 
@@ -91,6 +95,7 @@ def resolve_verification_target(
     email: str | None,
     phone: str | None,
 ) -> tuple[str, str | None, str | None]:
+    """Resolve and validate the email or phone target for a verification flow."""
     if verification_type == "email":
         if not email or not email.strip():
             raise HTTPException(status_code=400, detail="Email is required")
@@ -107,6 +112,7 @@ def resolve_verification_target(
 
 
 def build_auth_response(user: dict[str, Any]) -> dict[str, Any]:
+    """Build the authentication response with a new client token."""
     return {
         "id": user["id"],
         "username": user["username"],
@@ -122,6 +128,7 @@ def issue_verification_code(
     target: str,
     purpose: str,
 ) -> dict[str, Any]:
+    """Create a fresh verification code and deliver it through the configured channel."""
     code = f"{randbelow(1_000_000):06d}"
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=VERIFICATION_CODE_TTL_SECONDS)
     now = datetime.now(timezone.utc)
@@ -163,6 +170,7 @@ def consume_verification_code(
     target: str,
     code: str,
 ) -> dict[str, Any]:
+    """Validate the latest unused code for a target and mark it as consumed."""
     verification = fetch_one(
         connection,
         """
@@ -188,6 +196,7 @@ def consume_verification_code(
 
 
 def resolve_user(connection: Connection[Any], email: str | None) -> dict[str, Any] | None:
+    """Look up a user by normalized email, returning null for empty input."""
     if not email:
         return None
 
@@ -203,6 +212,7 @@ def resolve_user(connection: Connection[Any], email: str | None) -> dict[str, An
 
 
 def require_user(connection: Connection[Any], email: str | None) -> dict[str, Any]:
+    """Return a resolved user or raise an unauthorized API error."""
     user = resolve_user(connection, email)
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
@@ -210,6 +220,7 @@ def require_user(connection: Connection[Any], email: str | None) -> dict[str, An
 
 
 def login_user(connection: Connection[Any], email: str, password: str) -> dict[str, Any]:
+    """Authenticate a user with exact email and password values."""
     user = fetch_one(
         connection,
         "SELECT id, username, email, avatar_url FROM users WHERE email = %s AND password = %s",
@@ -226,6 +237,7 @@ def register_user(
     email: str,
     password: str,
 ) -> dict[str, Any]:
+    """Create a user and default settings row for an unused email address."""
     resolved_username = username or email.split("@")[0]
     existing = fetch_one(connection, "SELECT id FROM users WHERE email = %s", (email,))
     if existing:
@@ -254,6 +266,7 @@ def send_register_code(
     email: str | None,
     phone: str | None,
 ) -> dict[str, Any]:
+    """Send a registration code after checking that the target is unused."""
     target, resolved_email, resolved_phone = resolve_verification_target(register_type, email, phone)
 
     if resolved_phone:
@@ -276,6 +289,7 @@ def register_user_with_code(
     code: str,
     password: str,
 ) -> dict[str, Any]:
+    """Register a user after validating a verification code."""
     if not password.strip():
         raise HTTPException(status_code=400, detail="Password is required")
 
@@ -299,6 +313,7 @@ def send_login_code(
     email: str | None,
     phone: str | None,
 ) -> dict[str, Any]:
+    """Send a login code only when the requested account already exists."""
     target, resolved_email, resolved_phone = resolve_verification_target(login_type, email, phone)
 
     if resolved_phone:
@@ -320,6 +335,7 @@ def login_user_with_code(
     phone: str | None,
     code: str,
 ) -> dict[str, Any]:
+    """Authenticate a user after validating a verification code."""
     target, resolved_email, resolved_phone = resolve_verification_target(login_type, email, phone)
     consume_verification_code(connection, login_type, target, code)
 

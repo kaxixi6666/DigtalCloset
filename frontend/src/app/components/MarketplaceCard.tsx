@@ -5,6 +5,7 @@ interface MarketplaceCardProps {
   item: MarketplaceItem;
 }
 
+/** Displays a compact marketplace listing card. */
 export function MarketplaceCard({ item }: MarketplaceCardProps) {
   return (
     <div className="bg-white rounded-2xl shadow-sm overflow-hidden hover:shadow-md transition-shadow">

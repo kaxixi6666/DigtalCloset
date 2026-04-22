@@ -16,10 +16,12 @@ const seasonMatches = (itemSeason: string, filter: SeasonFilter) => {
 };
 
 const parseDistance = (distance: string) => {
+  // Unknown distance labels sort after numeric distances.
   const numeric = Number.parseFloat(distance);
   return Number.isNaN(numeric) ? Number.POSITIVE_INFINITY : numeric;
 };
 
+/** Renders marketplace listings with favorite, season, price, and distance controls. */
 export function MarketplaceScreen() {
   const navigate = useNavigate();
   const { language, t } = useI18n();

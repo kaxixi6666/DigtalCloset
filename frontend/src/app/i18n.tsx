@@ -1092,6 +1092,7 @@ const resources = {
 type TranslationKey = keyof typeof resources.en;
 
 function resolveSystemLanguage(): SupportedLanguage {
+  // Resolve the first supported browser locale, falling back to English.
   const locales = navigator.languages && navigator.languages.length > 0 ? navigator.languages : [navigator.language];
   const match = locales
     .map((locale) => locale.toLowerCase())
@@ -1104,6 +1105,7 @@ function resolveSystemLanguage(): SupportedLanguage {
 }
 
 function interpolate(template: string, params?: TranslationParams) {
+  // Replace named placeholders in translation strings with runtime values.
   if (!params) return template;
   return Object.entries(params).reduce(
     (result, [key, value]) => result.replaceAll(`{{${key}}}`, String(value)),
@@ -1119,9 +1121,11 @@ type I18nContextValue = {
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
+/** Provides translation state and helpers to the app. */
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<SupportedLanguage>(() => {
     const saved = localStorage.getItem(STORAGE_KEY) as SupportedLanguage | null;
+    // Ignore unsupported persisted values so older storage cannot break resources lookup.
     if (saved === "en" || saved === "zh" || saved === "ja" || saved === "th") return saved;
     return resolveSystemLanguage();
   });
@@ -1143,6 +1147,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
+/** Returns the active i18n context for components inside I18nProvider. */
 export function useI18n() {
   const context = useContext(I18nContext);
   if (!context) {

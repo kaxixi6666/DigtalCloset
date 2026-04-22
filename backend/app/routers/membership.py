@@ -11,11 +11,13 @@ from app.services.auth_service import require_user
 router = APIRouter(prefix="/api/membership", tags=["membership"])
 
 def get_membership_limits(membership_type: str, is_premium: bool) -> dict[str, int]:
+    """Return item and photo limits for the current premium state."""
     if is_premium:
         return {"item_limit": 300, "photo_limit_per_item": 5}
     return {"item_limit": 50, "photo_limit_per_item": 1}
 
 def is_premium(membership_type: str, membership_expires_at: datetime | None) -> bool:
+    """Return whether a paid membership type is still active."""
     if membership_type not in ["quarterly", "yearly"]:
         return False
     if membership_expires_at is None:
@@ -24,6 +26,7 @@ def is_premium(membership_type: str, membership_expires_at: datetime | None) -> 
 
 @router.get("/me")
 def get_membership_info(x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+    """Return the authenticated user's membership plan, status, and limits."""
     with get_db() as connection:
         user = require_user(connection, x_closet_user_email)
         
@@ -44,9 +47,9 @@ def get_membership_info(x_closet_user_email: str | None = Header(default=None)) 
             "photoLimitPerItem": limits["photo_limit_per_item"]
         }
 
-# Dev-only testing endpoint
 @router.post("/dev/upgrade")
 def upgrade_membership(plan: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+    """Set the authenticated user's membership to a dev premium plan."""
     if plan not in ["quarterly", "yearly"]:
         raise HTTPException(status_code=400, detail="Invalid plan")
     
@@ -74,6 +77,7 @@ def upgrade_membership(plan: str, x_closet_user_email: str | None = Header(defau
 
 @router.post("/dev/reset")
 def reset_membership(x_closet_user_email: str | None = Header(default=None)) -> dict[str, str]:
+    """Reset the authenticated user's membership back to the free plan."""
     with get_db() as connection:
         user = require_user(connection, x_closet_user_email)
         user_id = user["id"]

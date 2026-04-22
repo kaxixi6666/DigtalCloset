@@ -12,6 +12,7 @@ const localeByLanguage = {
   th: "th-TH",
 } as const;
 
+/** Renders membership status, limits, and upgrade options. */
 export function PremiumScreen() {
   const navigate = useNavigate();
   const { language, t } = useI18n();
@@ -35,6 +36,7 @@ export function PremiumScreen() {
 
   const formatDate = (value: string | null) => {
     if (!value) return t("premiumDateUnavailable");
+    // Membership timestamps are formatted in the currently selected app locale.
     return new Intl.DateTimeFormat(localeByLanguage[language]).format(new Date(value));
   };
 

@@ -13,6 +13,7 @@ const getLocalizedCategoryLabel = (category: string, t: (key: string) => string)
   return category;
 };
 
+/** Renders the outfit builder and saves outfits from two to four selected items. */
 export function OutfitScreen() {
   const { t } = useI18n();
   const { items, createOutfit } = useAppData();
@@ -46,6 +47,7 @@ export function OutfitScreen() {
         return current.filter((entry) => entry !== id);
       }
       if (current.length >= 4) {
+        // The UI caps outfits at four selected closet items.
         return current;
       }
       return [...current, id];

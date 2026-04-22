@@ -2,6 +2,7 @@ import { NavLink } from "react-router";
 import { Home, Sparkles, ShoppingBag, Heart, User } from "lucide-react";
 import { useI18n } from "../i18n";
 
+/** Renders the main tab navigation with localized labels. */
 export function BottomNav() {
   const { t } = useI18n();
   const navItems = [

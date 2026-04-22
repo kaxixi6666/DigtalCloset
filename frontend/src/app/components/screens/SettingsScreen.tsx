@@ -6,6 +6,7 @@ import { useI18n, type SupportedLanguage } from "../../i18n";
 
 const languages: SupportedLanguage[] = ["ja", "zh", "en", "th"];
 
+/** Renders language settings and membership plan comparison content. */
 export function SettingsScreen() {
   const navigate = useNavigate();
   const { language, setLanguage, t } = useI18n();

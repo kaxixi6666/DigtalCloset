@@ -12,6 +12,7 @@ SUPPORTED_LANGUAGES = {"en", "zh", "ja", "th"}
 
 
 def update_language(connection: Connection[Any], user_id: int, language: str) -> dict[str, str]:
+    """Persist a supported language code for a user."""
     if language not in SUPPORTED_LANGUAGES:
         raise HTTPException(status_code=400, detail="Unsupported language")
     execute(

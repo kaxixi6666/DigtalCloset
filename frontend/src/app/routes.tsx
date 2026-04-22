@@ -19,14 +19,17 @@ import { hasAuthSession } from "./auth";
 const viteBaseUrl = import.meta.env.BASE_URL;
 const routerBasename = viteBaseUrl.startsWith(".") ? "/" : viteBaseUrl;
 
+/** Redirects the index route to the signed-in profile or login screen. */
 function AuthRedirect() {
   return <Navigate to={hasAuthSession() ? "/profile" : "/login"} replace />;
 }
 
+/** Protects app routes and preserves the attempted URL for login redirects. */
 function RequireAuth() {
   const location = useLocation();
 
   if (!hasAuthSession()) {
+    // Preserve the full attempted location so login can return to the same route.
     const from = `${location.pathname}${location.search}${location.hash}`;
     return <Navigate to="/login" replace state={{ from }} />;
   }

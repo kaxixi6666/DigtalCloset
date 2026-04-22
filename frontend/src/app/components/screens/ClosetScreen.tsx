@@ -36,6 +36,7 @@ const convertCurrency = (value: number, from: string, to: CurrencyCode) => {
 };
 
 const getItemTags = (item: ClosetItem) => {
+  // Multi-season items are stored as slash-delimited labels.
   const seasons = item.season ? item.season.split("/").map((tag) => tag.trim()) : ["All Season"];
   return seasons;
 };
@@ -64,6 +65,7 @@ const getLocalizedSeasonLabel = (season: string, t: (key: string) => string) => 
   return season;
 };
 
+/** Renders the closet dashboard with item filters, outfit previews, and value totals. */
 export function ClosetScreen() {
   const navigate = useNavigate();
   const { language, t } = useI18n();

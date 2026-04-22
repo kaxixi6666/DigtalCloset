@@ -10,6 +10,7 @@ const selfLabels: Record<SupportedLanguage, string> = {
   th: "ไทย",
 };
 
+/** Renders the auth-screen language picker with keyboard and outside-click handling. */
 export function AuthLanguageSelector() {
   const { language, setLanguage, t } = useI18n();
   const [isOpen, setIsOpen] = useState(false);

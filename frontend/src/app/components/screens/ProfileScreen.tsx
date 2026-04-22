@@ -24,6 +24,7 @@ type ProfileMenuItem = {
   onClick: () => void;
 };
 
+/** Renders the profile summary, shortcuts, share action, and logout control. */
 export function ProfileScreen() {
   const navigate = useNavigate();
   const { t } = useI18n();
@@ -50,6 +51,7 @@ export function ProfileScreen() {
         return;
       }
 
+      // Clipboard copy is the browser fallback when native share is unavailable.
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(shareData.url);
         toast.success(t("shareAppCopied"));
@@ -73,6 +75,7 @@ export function ProfileScreen() {
     const seen = new Set<string>();
     return groups.filter((item) => {
       const normalized = item.label.trim().toLocaleLowerCase();
+      // Localized labels can collide, so repeated menu labels are hidden.
       if (seen.has(normalized)) return false;
       seen.add(normalized);
       return true;
