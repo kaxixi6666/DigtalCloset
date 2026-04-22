@@ -24,6 +24,22 @@ function buildUrl(path: string) {
   return activeApiBaseUrl ? `${activeApiBaseUrl}${path}` : path;
 }
 
+function formatErrorData(data: unknown) {
+  if (typeof data === "string") {
+    if (data.trim().startsWith("<!DOCTYPE html") || data.trim().startsWith("<html")) {
+      return "API request returned the frontend HTML. Check the API base URL or proxy configuration.";
+    }
+    return data;
+  }
+
+  if (data && typeof data === "object" && "detail" in data) {
+    const detail = (data as { detail?: unknown }).detail;
+    return typeof detail === "string" ? detail : JSON.stringify(detail);
+  }
+
+  return data ? JSON.stringify(data) : "";
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const userEmail = getAuthUserEmail();
   const headers = {
@@ -34,6 +50,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const url = buildUrl(path);
 
   if (Capacitor.isNativePlatform()) {
+    if (!nativeApiBaseUrl) {
+      throw new Error("Native API base URL is not configured. Set VITE_NATIVE_API_BASE_URL before syncing Android.");
+    }
+
     const nativeBody =
       typeof init?.body === "string" && init.body.length > 0
         ? JSON.parse(init.body)
@@ -46,11 +66,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
 
     if (nativeResponse.status < 200 || nativeResponse.status >= 300) {
-      const message =
-        typeof nativeResponse.data === "string"
-          ? nativeResponse.data
-          : JSON.stringify(nativeResponse.data);
-      throw new Error(message || `Request failed: ${nativeResponse.status}`);
+      const message = formatErrorData(nativeResponse.data);
+      throw new Error(message || `${init?.method ?? "GET"} ${url} failed: ${nativeResponse.status}`);
     }
 
     return nativeResponse.data as T;
@@ -63,7 +80,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     const message = await response.text();
-    throw new Error(message || `Request failed: ${response.status}`);
+    throw new Error(formatErrorData(message) || `${init?.method ?? "GET"} ${url} failed: ${response.status}`);
   }
 
   return response.json() as Promise<T>;
