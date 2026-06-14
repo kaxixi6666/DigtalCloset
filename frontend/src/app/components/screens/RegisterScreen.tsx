@@ -69,11 +69,15 @@ export function RegisterScreen() {
       setIsSendingCode(true);
       setTargetError("");
       setSendCodeError("");
-      await api.sendRegisterCode(
+      const response = await api.sendRegisterCode(
         registerMode === "email"
           ? { type: "email", email: trimmedTarget }
           : { type: "phone", phone: trimmedTarget },
       );
+      if (registerMode === "email" && response.delivery !== "smtp") {
+        setSendCodeError(t("auth.emailDeliveryNotConfigured"));
+        return;
+      }
       setCountdown(60);
       setSendCodeSuccess(t("auth.codeSent"));
     } catch (error) {

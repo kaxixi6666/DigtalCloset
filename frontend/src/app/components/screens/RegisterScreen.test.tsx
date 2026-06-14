@@ -106,4 +106,28 @@ describe("RegisterScreen", () => {
     );
     await waitFor(() => expect(reloadBootstrapMock).toHaveBeenCalled());
   });
+
+  it("shows a deployment error when email verification falls back to server logs", async () => {
+    sendRegisterCodeMock.mockResolvedValue({ ok: true, expiresIn: 300, delivery: "log" });
+
+    render(
+      <I18nProvider>
+        <MemoryRouter initialEntries={["/register"]}>
+          <Routes>
+            <Route path="/register" element={<RegisterScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "newuser@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send Code" }));
+
+    await waitFor(() =>
+      expect(sendRegisterCodeMock).toHaveBeenCalledWith({ type: "email", email: "newuser@example.com" }),
+    );
+    expect(
+      screen.getByText("Email delivery is not configured on the server. Add SMTP settings before using email registration."),
+    ).toBeInTheDocument();
+  });
 });
