@@ -28,6 +28,18 @@ def smtp_email_enabled() -> bool:
     )
 
 
+def smtp_timeout_seconds() -> int:
+    """Return the SMTP socket timeout in seconds."""
+    timeout_raw = os.getenv("SMTP_TIMEOUT_SECONDS", "20")
+    try:
+        timeout = int(timeout_raw)
+    except ValueError as error:
+        raise RuntimeError("SMTP_TIMEOUT_SECONDS must be an integer") from error
+    if timeout <= 0:
+        raise RuntimeError("SMTP_TIMEOUT_SECONDS must be greater than 0")
+    return timeout
+
+
 def send_verification_email(recipient: str, code: str, purpose: str) -> None:
     """Send a verification code by SMTP using the configured mail server."""
     host = os.getenv("SMTP_HOST")
@@ -37,6 +49,7 @@ def send_verification_email(recipient: str, code: str, purpose: str) -> None:
     from_email = os.getenv("SMTP_FROM_EMAIL")
     from_name = os.getenv("SMTP_FROM_NAME", "DigitalCloset")
     starttls_enabled = os.getenv("SMTP_STARTTLS", "true").lower() not in {"0", "false", "no"}
+    timeout = smtp_timeout_seconds()
 
     if not all((host, port_raw, username, password, from_email)):
         raise RuntimeError("SMTP is not fully configured")
@@ -63,13 +76,30 @@ def send_verification_email(recipient: str, code: str, purpose: str) -> None:
         )
     )
 
-    with smtplib.SMTP(host, port, timeout=20) as smtp:
-        smtp.ehlo()
-        if starttls_enabled:
-            smtp.starttls()
-            smtp.ehlo()
-        smtp.login(username, password)
-        smtp.send_message(message)
+    try:
+        with smtplib.SMTP(host, port, timeout=timeout) as smtp:
+            try:
+                smtp.ehlo()
+            except Exception as error:
+                raise RuntimeError(f"SMTP EHLO failed: {error}") from error
+            if starttls_enabled:
+                try:
+                    smtp.starttls()
+                    smtp.ehlo()
+                except Exception as error:
+                    raise RuntimeError(f"SMTP STARTTLS failed: {error}") from error
+            try:
+                smtp.login(username, password)
+            except Exception as error:
+                raise RuntimeError(f"SMTP login failed: {error}") from error
+            try:
+                smtp.send_message(message)
+            except Exception as error:
+                raise RuntimeError(f"SMTP send_message failed: {error}") from error
+    except RuntimeError:
+        raise
+    except Exception as error:
+        raise RuntimeError(f"SMTP connect failed: {error}") from error
 
 
 def normalize_phone(phone: str) -> str:

@@ -1037,12 +1037,14 @@ class BackendSmokeTests(unittest.TestCase):
 
     def test_send_register_code_uses_smtp_when_configured(self):
         sent_messages: list[dict[str, str]] = []
+        timeouts: list[int] = []
 
         class FakeSMTP:
             def __init__(self, host, port, timeout):
                 self.host = host
                 self.port = port
                 self.timeout = timeout
+                timeouts.append(timeout)
 
             def __enter__(self):
                 return self
@@ -1078,6 +1080,7 @@ class BackendSmokeTests(unittest.TestCase):
                 "SMTP_PASSWORD": "secret",
                 "SMTP_FROM_EMAIL": "noreply@example.com",
                 "SMTP_FROM_NAME": "DigitalCloset",
+                "SMTP_TIMEOUT_SECONDS": "45",
             },
             clear=False,
         ):
@@ -1088,6 +1091,7 @@ class BackendSmokeTests(unittest.TestCase):
 
         self.assertEqual(result, {"ok": True, "expiresIn": 300, "delivery": "smtp"})
         self.assertEqual(self.db.verification_codes[-1]["code"], "123456")
+        self.assertEqual(timeouts, [45])
         self.assertEqual(sent_messages[0], {"username": "noreply@example.com", "password": "secret"})
         self.assertEqual(sent_messages[1]["to"], "newuser@example.com")
         self.assertIn("123456", sent_messages[1]["body"])
@@ -1114,6 +1118,31 @@ class BackendSmokeTests(unittest.TestCase):
 
             def send_message(self, message):
                 raise RuntimeError("smtp send failed")
+
+        with patch.dict(
+            os.environ,
+            {
+                "SMTP_HOST": "smtp.example.com",
+                "SMTP_PORT": "587",
+                "SMTP_USERNAME": "noreply@example.com",
+                "SMTP_PASSWORD": "secret",
+                "SMTP_FROM_EMAIL": "noreply@example.com",
+            },
+            clear=False,
+        ):
+            with patch.object(auth_service.smtplib, "SMTP", BrokenSMTP):
+                with self.assertRaises(backend_main.HTTPException) as error:
+                    auth_router_module.send_register_code(
+                        auth_router_module.SendRegisterCodePayload(type="email", email="newuser@example.com")
+                    )
+
+        self.assertEqual(error.exception.status_code, 502)
+        self.assertEqual(error.exception.detail, "Unable to send verification email")
+
+    def test_send_register_code_reports_smtp_connect_failures(self):
+        class BrokenSMTP:
+            def __init__(self, host, port, timeout):
+                raise TimeoutError("timed out")
 
         with patch.dict(
             os.environ,
