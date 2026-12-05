@@ -246,6 +246,16 @@ class BackendSmokeTests(unittest.TestCase):
         def fake_fetch_one(_connection, query, params=()):
             normalized = " ".join(query.lower().split())
 
+            if "select membership_type, membership_expires_at from users where id = %s" in normalized:
+                user = next((user for user in self.db.users_by_email.values() if user["id"] == params[0]), None)
+                return None if user is None else {
+                    "membership_type": user.get("membership_type", "free"),
+                    "membership_expires_at": user.get("membership_expires_at"),
+                }
+
+            if "select count(*)" in normalized and "from closet_items where user_id = %s" in normalized:
+                return {"item_count": sum(item["user_id"] == params[0] for item in self.db.items_by_id.values())}
+
             if "select id, username, email" in normalized and "from users where email = %s and password = %s" in normalized:
                 email, password = params
                 user = self.db.users_by_email.get(email)
@@ -733,6 +743,39 @@ class BackendSmokeTests(unittest.TestCase):
                     currency="RMB",
                     image="data:image/jpeg;base64,smoke",
                 )
+
+    def test_add_item_respects_membership_limits_with_dictionary_count_rows(self):
+        for plan, count, allowed in (
+            ("free", 0, True), ("free", 49, True), ("free", 50, False),
+            ("yearly", 299, True), ("yearly", 300, False),
+        ):
+            with self.subTest(plan=plan, count=count):
+                self.db = FakeDB()
+                user = self.db.users_by_email["maya@example.com"]
+                user["membership_type"] = plan
+                user["membership_expires_at"] = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=1) if plan == "yearly" else None
+                template = next(iter(self.db.items_by_id.values())).copy()
+                self.db.items_by_id = {
+                    f"existing-{index}": {**template, "id": f"existing-{index}", "user_id": user["id"]}
+                    for index in range(count)
+                }
+                # Other accounts' items must not consume this user's capacity.
+                self.db.items_by_id["other-user-item"] = {**template, "id": "other-user-item", "user_id": 999}
+                payload = backend_main.ItemCreate(
+                    name="服", category="Tops", color="Other", season="Spring/Summer",
+                    purchase_date="", price=0, currency="JPY", image="data:image/jpeg;base64,test",
+                )
+                if allowed:
+                    created = items_router_module.create_item(payload, "maya@example.com")
+                    refreshed = backend_main.get_bootstrap("maya@example.com")
+                    self.assertEqual(len(refreshed["items"]), count + 1)
+                    self.assertTrue(any(item["id"] == created["id"] for item in refreshed["items"]))
+                    self.assertEqual(created["image"], payload.image)
+                else:
+                    with self.assertRaises(backend_main.HTTPException) as error:
+                        items_router_module.create_item(payload, "maya@example.com")
+                    self.assertEqual(error.exception.status_code, 429)
+                    self.assertEqual(len(self.db.items_by_id), count + 1)
 
     def test_flow_b_edit_item_save_then_persists_after_reload(self):
         with self.subTest("happy path regression"):

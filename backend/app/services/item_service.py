@@ -95,8 +95,8 @@ def create_item(connection: Connection[Any], user_id: int, payload: Any) -> dict
     premium_status = is_premium(membership_type, membership_expires_at)
     item_limit = get_item_limit(membership_type, premium_status)
     
-    current_count = fetch_one(connection, "SELECT COUNT(*) FROM closet_items WHERE user_id = %s", (user_id,))
-    current_item_count = current_count[0] if current_count else 0
+    current_count = fetch_one(connection, "SELECT COUNT(*) AS item_count FROM closet_items WHERE user_id = %s", (user_id,))
+    current_item_count = current_count["item_count"] if current_count else 0
     
     if current_item_count >= item_limit:
         raise HTTPException(
