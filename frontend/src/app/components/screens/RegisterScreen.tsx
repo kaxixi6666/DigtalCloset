@@ -74,6 +74,12 @@ export function RegisterScreen() {
           ? { type: "email", email: trimmedTarget }
           : { type: "phone", phone: trimmedTarget },
       );
+      if (response.delivery === "mock" && response.mockCode) {
+        setVerificationCode(response.mockCode);
+        setCountdown(60);
+        setSendCodeSuccess(t("auth.mockCodeReady", { code: response.mockCode }));
+        return;
+      }
       if (registerMode === "email" && response.delivery !== "smtp") {
         setSendCodeError(t("auth.emailDeliveryNotConfigured"));
         return;

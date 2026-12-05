@@ -79,13 +79,18 @@ export function LoginScreen() {
       setEmailError("");
       setPhoneError("");
       setSendCodeError("");
-      await api.sendLoginCode(
+      const response = await api.sendLoginCode(
         codeTargetMode === "email"
           ? { type: "email", email: trimmedTarget }
           : { type: "phone", phone: trimmedTarget },
       );
       setCountdown(60);
-      setSendCodeSuccess(t("auth.codeSent"));
+      if (response.delivery === "mock" && response.mockCode) {
+        setVerificationCode(response.mockCode);
+        setSendCodeSuccess(t("auth.mockCodeReady", { code: response.mockCode }));
+      } else {
+        setSendCodeSuccess(t("auth.codeSent"));
+      }
     } catch (error) {
       setSendCodeSuccess("");
       setSendCodeError(error instanceof Error && error.message ? error.message : t("auth.sendCodeFailed"));

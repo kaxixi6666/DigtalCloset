@@ -159,7 +159,10 @@ def issue_verification_code(
     purpose: str,
 ) -> dict[str, Any]:
     """Create a fresh verification code and deliver it through the configured channel."""
-    code = f"{randbelow(1_000_000):06d}"
+    mock_code = os.getenv("AUTH_MOCK_VERIFICATION_CODE", "").strip()
+    if mock_code and not (len(mock_code) == 6 and mock_code.isascii() and mock_code.isdigit()):
+        raise RuntimeError("AUTH_MOCK_VERIFICATION_CODE must contain exactly six ASCII digits")
+    code = mock_code or f"{randbelow(1_000_000):06d}"
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=VERIFICATION_CODE_TTL_SECONDS)
     now = datetime.now(timezone.utc)
 
@@ -176,6 +179,15 @@ def issue_verification_code(
         """,
         (target, verification_type, code, expires_at, now),
     )
+
+    if mock_code:
+        # Explicit testing mode never contacts an email or SMS provider.
+        return {
+            "ok": True,
+            "expiresIn": VERIFICATION_CODE_TTL_SECONDS,
+            "delivery": "mock",
+            "mockCode": mock_code,
+        }
 
     if verification_type == "email":
         if smtp_email_enabled():

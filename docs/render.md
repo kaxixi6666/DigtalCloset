@@ -74,6 +74,18 @@ Notes:
   - Resend SMTP: host `smtp.resend.com`, port `587`, `SMTP_STARTTLS=true`
   - SendGrid SMTP: host `smtp.sendgrid.net`, port `587`, `SMTP_STARTTLS=true`
 
+### Fixed verification code for testing
+
+To use the same test code for email and phone registration/login on every device, set this backend environment variable:
+
+```text
+AUTH_MOCK_VERIFICATION_CODE=123456
+```
+
+This explicitly enables mock delivery even when SMTP settings exist. No email or SMS is sent. The response identifies mock delivery and includes the configured code; the frontend displays and fills it in. Click **Send Code** for the selected account first, then submit registration or login. Codes still expire after five minutes and are consumed on use; existing account checks and password login remain in place.
+
+The value must be exactly six ASCII digits. This mode lets users verify email addresses and phone numbers without controlling them, so use it only for testing. Remove the variable to restore the original delivery behavior. Restore `SMTP_HOST` if it was temporarily renamed to `SMTP_HOST_DISABLED_FOR_MOCK`.
+
 ## Netlify Frontend Configuration
 
 In Netlify, set:

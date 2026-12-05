@@ -1009,6 +1009,86 @@ class BackendSmokeTests(unittest.TestCase):
             )
             self.assertEqual(login_result["email"], result["email"])
 
+    def test_fixed_mock_code_supports_email_and_phone_registration_then_login_without_delivery(self):
+        with patch.dict(os.environ, {"AUTH_MOCK_VERIFICATION_CODE": "246810"}), patch.object(
+            auth_service, "send_verification_email"
+        ) as send_email, patch.object(auth_service, "smtp_email_enabled", return_value=True):
+            for channel, target in (("email", "fixed@example.com"), ("phone", "+819011112222")):
+                with self.subTest(channel=channel):
+                    fields = {channel: target}
+                    response = auth_router_module.send_register_code(
+                        auth_router_module.SendRegisterCodePayload(type=channel, **fields)
+                    )
+                    self.assertEqual(response, {
+                        "ok": True, "expiresIn": 300, "delivery": "mock", "mockCode": "246810"
+                    })
+                    registered = auth_router_module.register_with_code(
+                        auth_router_module.RegisterWithCodePayload(
+                            type=channel, code="246810", password="test-password", **fields
+                        )
+                    )
+                    login_code = auth_router_module.send_login_code(
+                        auth_router_module.SendRegisterCodePayload(type=channel, **fields)
+                    )
+                    self.assertEqual(login_code["mockCode"], "246810")
+                    logged_in = auth_router_module.login_with_code(
+                        auth_router_module.LoginWithCodePayload(type=channel, code="246810", **fields)
+                    )
+                    self.assertEqual(logged_in["id"], registered["id"])
+                    self.assertIn("token", logged_in)
+            send_email.assert_not_called()
+
+    def test_fixed_mock_code_keeps_target_expiration_and_single_use_checks(self):
+        with patch.dict(os.environ, {"AUTH_MOCK_VERIFICATION_CODE": "246810"}):
+            payload = auth_router_module.LoginWithCodePayload(
+                type="email", email="maya@example.com", code="246810"
+            )
+            with self.assertRaises(backend_main.HTTPException):
+                auth_router_module.login_with_code(payload)
+            auth_router_module.send_login_code(
+                auth_router_module.SendRegisterCodePayload(type="email", email="maya@example.com")
+            )
+            for email, code in (("maya@example.com", "000000"), ("other@example.com", "246810")):
+                with self.subTest(email=email, code=code), self.assertRaises(backend_main.HTTPException):
+                    auth_router_module.login_with_code(
+                        auth_router_module.LoginWithCodePayload(type="email", email=email, code=code)
+                    )
+            self.db.verification_codes[-1]["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+            with self.assertRaises(backend_main.HTTPException) as expired:
+                auth_router_module.login_with_code(payload)
+            self.assertEqual(expired.exception.detail, "Verification code expired")
+            auth_router_module.send_login_code(
+                auth_router_module.SendRegisterCodePayload(type="email", email="maya@example.com")
+            )
+            auth_router_module.login_with_code(payload)
+            with self.assertRaises(backend_main.HTTPException):
+                auth_router_module.login_with_code(payload)
+
+    def test_fixed_mock_code_is_disabled_by_default_and_does_not_override_smtp(self):
+        with patch.dict(os.environ, {"AUTH_MOCK_VERIFICATION_CODE": ""}), patch.object(
+            auth_service, "randbelow", return_value=654321
+        ), patch.object(auth_service, "smtp_email_enabled", return_value=True), patch.object(
+            auth_service, "send_verification_email"
+        ) as send_email:
+            response = auth_router_module.send_login_code(
+                auth_router_module.SendRegisterCodePayload(type="email", email="maya@example.com")
+            )
+            self.assertEqual(response, {"ok": True, "expiresIn": 300, "delivery": "smtp"})
+            send_email.assert_called_once_with("maya@example.com", "654321", "login")
+            with self.assertRaises(backend_main.HTTPException):
+                auth_router_module.login_with_code(
+                    auth_router_module.LoginWithCodePayload(type="email", email="maya@example.com", code="123456")
+                )
+
+    def test_fixed_mock_code_rejects_invalid_configuration_before_issuing_code(self):
+        for value in ("12345", "1234567", "abcdef", "１２３４５６"):
+            with self.subTest(value=value), patch.dict(os.environ, {"AUTH_MOCK_VERIFICATION_CODE": value}):
+                with self.assertRaisesRegex(RuntimeError, "six ASCII digits"):
+                    auth_router_module.send_login_code(
+                        auth_router_module.SendRegisterCodePayload(type="email", email="maya@example.com")
+                    )
+        self.assertEqual(self.db.verification_codes, [])
+
     def test_register_with_code_rejects_expired_verification_code(self):
         self.db.verification_codes.append(
             {

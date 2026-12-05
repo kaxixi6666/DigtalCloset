@@ -188,7 +188,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   sendLoginCode: (payload: { type: "email" | "phone"; email?: string; phone?: string }) =>
-    request<{ ok: boolean; expiresIn: number; delivery?: "smtp" | "log" | "mock" }>("/api/auth/send-login-code", {
+    request<{ ok: boolean; expiresIn: number; delivery?: "smtp" | "log" | "mock"; mockCode?: string }>("/api/auth/send-login-code", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -198,7 +198,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   sendRegisterCode: (payload: { type: "email" | "phone"; email?: string; phone?: string }) =>
-    request<{ ok: boolean; expiresIn: number; delivery?: "smtp" | "log" | "mock" }>("/api/auth/send-register-code", {
+    request<{ ok: boolean; expiresIn: number; delivery?: "smtp" | "log" | "mock"; mockCode?: string }>("/api/auth/send-register-code", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
