@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import os
 from contextlib import contextmanager
+from functools import lru_cache
 from typing import Any, Iterator
 
-from psycopg import Connection, connect
+from psycopg import Connection
 from psycopg.rows import dict_row
 
 
@@ -14,18 +15,29 @@ DATABASE_URL = os.getenv(
 )
 
 
+@lru_cache(maxsize=1)
+def get_pool():
+    """Share a bounded pool across request threads without opening it on import."""
+    from psycopg_pool import ConnectionPool
+
+    return ConnectionPool(
+        DATABASE_URL, min_size=1, max_size=4, open=True, timeout=15,
+        kwargs={"row_factory": dict_row, "connect_timeout": 10, "prepare_threshold": None},
+        check=ConnectionPool.check_connection,
+    )
+
+
+def close_pool() -> None:
+    if get_pool.cache_info().currsize:
+        get_pool().close()
+        get_pool.cache_clear()
+
+
 @contextmanager
 def get_db() -> Iterator[Connection[Any]]:
-    """Yield a PostgreSQL connection that commits on success and rolls back on failure."""
-    connection = connect(DATABASE_URL, row_factory=dict_row)
-    try:
+    """Commit or roll back, then return the connection to the pool."""
+    with get_pool().connection() as connection:
         yield connection
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
-    finally:
-        connection.close()
 
 
 def fetch_one(connection: Connection[Any], query: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None:

@@ -5,8 +5,9 @@ from typing import Any
 
 from psycopg import Connection
 
-from app.db import fetch_all, fetch_one, scalar
+from app.db import fetch_all, fetch_one
 from app.services.item_service import parse_item, parse_listing
+from app.services.avatar_service import avatar_reference
 
 
 def is_premium(membership_type: str, membership_expires_at: datetime | None) -> bool:
@@ -69,21 +70,22 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
         )
     ]
 
-    outfits: list[dict[str, Any]] = []
-    for outfit in fetch_all(
+    outfit_rows = fetch_all(
         connection,
         "SELECT * FROM outfits WHERE user_id = %s ORDER BY created_at DESC",
         (user["id"],),
-    ):
-        item_ids = [
-            row["item_id"]
-            for row in fetch_all(
-                connection,
-                "SELECT item_id FROM outfit_items WHERE outfit_id = %s ORDER BY id ASC",
-                (outfit["id"],),
-            )
-        ]
-        outfits.append(parse_outfit(outfit, item_ids))
+    )
+    members_by_outfit: dict[str, list[str]] = {}
+    if outfit_rows:
+        for row in fetch_all(
+            connection,
+            """SELECT oi.outfit_id, oi.item_id FROM outfit_items oi
+            JOIN outfits o ON o.id = oi.outfit_id
+            WHERE o.user_id = %s ORDER BY oi.id ASC""",
+            (user["id"],),
+        ):
+            members_by_outfit.setdefault(row["outfit_id"], []).append(row["item_id"])
+    outfits = [parse_outfit(row, members_by_outfit.get(row["id"], [])) for row in outfit_rows]
 
     messages = [
         parse_chat_message(row)
@@ -95,12 +97,9 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
     ]
 
     settings = fetch_one(connection, "SELECT language FROM settings WHERE id = %s", (user["id"],))
-    listing_count = scalar(connection, "SELECT COUNT(*) FROM marketplace_listings WHERE user_id = %s", (user["id"],))
-    marketplace_favorite_count = scalar(
-        connection,
-        "SELECT COUNT(*) FROM marketplace_favorites WHERE user_id = %s",
-        (user["id"],),
-    )
+    # These rows are already loaded; avoid two additional database round trips.
+    listing_count = sum(listing["ownerUserId"] == user["id"] for listing in listings)
+    marketplace_favorite_count = sum(listing["isFavorite"] for listing in listings)
 
     membership_type = user.get("membership_type", "free")
     membership_started_at = user.get("membership_started_at")
@@ -117,7 +116,7 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
             "id": user["id"],
             "username": user["username"],
             "email": user["email"],
-            "avatarUrl": user.get("avatar_url"),
+            "avatarUrl": avatar_reference(user),
             "gender": user.get("gender"),
             "birthday": user.get("birthday"),
             "address": user.get("address"),

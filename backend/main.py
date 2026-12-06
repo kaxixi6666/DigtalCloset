@@ -8,7 +8,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from app.db import execute, fetch_one, get_db
+from app.db import close_pool, execute, fetch_one, get_db
 from app.init_db import init_db
 from app.routers.auth import AuthPayload, login, register, router as auth_router
 from app.routers.chat import MessageCreate, create_message, router as chat_router
@@ -76,6 +76,11 @@ app.include_router(membership_router)
 def startup_event() -> None:
     """Initialize database tables and seed data when the API starts."""
     init_db()
+
+
+@app.on_event("shutdown")
+def shutdown_event() -> None:
+    close_pool()
 
 
 @app.get("/healthz")

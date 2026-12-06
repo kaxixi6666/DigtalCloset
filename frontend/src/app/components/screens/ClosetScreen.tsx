@@ -179,7 +179,7 @@ export function ClosetScreen() {
                 >
                   <div className="grid aspect-[0.88] grid-cols-2 grid-rows-2 gap-1 bg-[#ebe3d8] p-1">
                     {visiblePreviewItems.map((item) => (
-                      <img key={item.id} src={item.image} alt={item.name} className="h-full w-full rounded-[14px] object-cover" />
+                      <img loading="lazy" decoding="async" key={item.id} src={item.image} alt={item.name} className="h-full w-full rounded-[14px] object-cover" />
                     ))}
                     {Array.from({ length: Math.max(0, 4 - visiblePreviewItems.length) }).map((_, index) => (
                       <div key={index} className="rounded-[14px] bg-[#f2ece4]" />
@@ -209,7 +209,7 @@ export function ClosetScreen() {
                 className="overflow-hidden rounded-[22px] bg-white text-left shadow-[0_12px_30px_rgba(43,37,28,0.06)] transition active:scale-[0.98]"
               >
                 <div className="aspect-[0.88] w-full bg-[#ebe3d8]">
-                  <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+                  <img loading="lazy" decoding="async" src={item.image} alt={item.name} className="h-full w-full object-cover" />
                 </div>
                 <div className="space-y-3 p-3">
                   <div className="inline-flex rounded-full bg-[#dce7f2] px-3 py-1 text-xs font-semibold text-stone-800">

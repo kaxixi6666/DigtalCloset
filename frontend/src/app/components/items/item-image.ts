@@ -1,5 +1,5 @@
 /** Reads an image file and returns a compressed JPEG data URL when canvas processing is available. */
-export async function fileToCompressedDataUrl(file: File) {
+export async function fileToCompressedDataUrl(file: File, maxDimension = 1280) {
   const originalDataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -7,6 +7,11 @@ export async function fileToCompressedDataUrl(file: File) {
     reader.readAsDataURL(file);
   });
 
+  return dataUrlToCompressedImage(originalDataUrl, maxDimension);
+}
+
+/** Resizes browser and native photo data before uploading it. */
+export async function dataUrlToCompressedImage(originalDataUrl: string, maxDimension = 1280) {
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
     const nextImage = new Image();
     nextImage.onload = () => resolve(nextImage);
@@ -14,7 +19,6 @@ export async function fileToCompressedDataUrl(file: File) {
     nextImage.src = originalDataUrl;
   });
 
-  const maxDimension = 1280;
   const scale = Math.min(maxDimension / image.width, maxDimension / image.height, 1);
   const width = Math.max(1, Math.round(image.width * scale));
   const height = Math.max(1, Math.round(image.height * scale));

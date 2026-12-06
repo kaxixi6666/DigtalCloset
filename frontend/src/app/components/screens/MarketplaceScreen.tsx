@@ -142,7 +142,7 @@ export function MarketplaceScreen() {
               className="w-full overflow-hidden rounded-[24px] bg-white text-left shadow-[0_14px_30px_rgba(43,37,28,0.06)]"
             >
               <div className="relative aspect-[1.42] w-full bg-[#e8e2d8]">
-                <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+                <img loading="lazy" decoding="async" src={item.image} alt={item.name} className="h-full w-full object-cover" />
                 <button
                   type="button"
                   onClick={async (event) => {

@@ -10,7 +10,7 @@ export function MarketplaceCard({ item }: MarketplaceCardProps) {
   return (
     <div className="bg-white rounded-2xl shadow-sm overflow-hidden hover:shadow-md transition-shadow">
       <div className="relative aspect-[3/4]">
-        <img
+        <img loading="lazy" decoding="async"
           src={item.image}
           alt={item.name}
           className="w-full h-full object-cover"

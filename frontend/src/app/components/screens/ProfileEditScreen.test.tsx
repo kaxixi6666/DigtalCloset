@@ -2,6 +2,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProfileEditScreen } from "./ProfileEditScreen";
 
+const compressAvatarMock = vi.fn();
+vi.mock("../items/item-image", () => ({
+  fileToCompressedDataUrl: (...args: unknown[]) => compressAvatarMock(...args),
+  dataUrlToCompressedImage: vi.fn(),
+}));
+
 const navigateMock = vi.fn();
 const toastSuccessMock = vi.fn();
 const toastErrorMock = vi.fn();
@@ -117,6 +123,17 @@ describe("ProfileEditScreen", () => {
     );
     expect(toastSuccessMock).toHaveBeenCalledWith("Profile updated.");
     expect(navigateMock).toHaveBeenCalledWith("/profile", { replace: true });
+  });
+
+  it("compresses a selected avatar before saving it", async () => {
+    compressAvatarMock.mockResolvedValue("data:image/jpeg;base64,small-avatar");
+    updateProfileAvatarMock.mockResolvedValue(undefined);
+    const { container } = render(<ProfileEditScreen />);
+    const file = new File(["photo"], "avatar.jpg", { type: "image/jpeg" });
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+    await waitFor(() => expect(updateProfileAvatarMock).toHaveBeenCalledWith("data:image/jpeg;base64,small-avatar"));
+    expect(compressAvatarMock).toHaveBeenCalledWith(file, 512);
+    expect(toastSuccessMock).toHaveBeenCalledWith("Profile photo updated.");
   });
 
   it("shows avatar editing actions on the dedicated edit page", () => {

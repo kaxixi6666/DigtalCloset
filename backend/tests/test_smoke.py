@@ -231,7 +231,7 @@ class BackendSmokeTests(unittest.TestCase):
                     "id": user["id"],
                     "username": user["username"],
                     "email": user["email"],
-                    "avatarUrl": user.get("avatar_url"),
+                    "avatarUrl": profile_service.avatar_reference(user),
                     "gender": user.get("gender"),
                     "birthday": user.get("birthday"),
                     "address": user.get("address"),
@@ -960,8 +960,8 @@ class BackendSmokeTests(unittest.TestCase):
             )
             payload = backend_main.get_bootstrap("maya@example.com")
 
-            self.assertEqual(updated["avatarUrl"], avatar_url)
-            self.assertEqual(payload["profile"]["avatarUrl"], avatar_url)
+            self.assertEqual(updated["avatarUrl"], profile_service.avatar_reference({"id": 1, "avatar_url": avatar_url}))
+            self.assertEqual(payload["profile"]["avatarUrl"], updated["avatarUrl"])
 
         with self.subTest("empty avatar clears stored profile avatar"):
             backend_main.update_profile_avatar(
@@ -1329,3 +1329,68 @@ class BackendSmokeTests(unittest.TestCase):
                 auth_router_module.AuthPayload(email="maya@example.com", password="password123")
             )
             self.assertEqual(result["email"], "maya@example.com")
+
+
+class PerformanceRegressionTests(unittest.TestCase):
+    def test_bootstrap_keeps_large_avatar_out_of_json_and_batches_outfits(self):
+        import json
+        from app.services import bootstrap_service
+        from app.services.avatar_service import avatar_reference
+
+        user = {"id": 1, "username": "Maya", "email": "maya@example.com", "avatar_url": "data:image/png;base64," + "A" * 3_000_000}
+        queries = []
+
+        def read(_connection, query, params=()):
+            queries.append(query)
+            if "SELECT * FROM outfits" in query:
+                return [{"id": f"outfit-{i}", "name": f"Outfit {i}", "created_date": "2026-12-07"} for i in range(9)]
+            if "JOIN outfits" in query:
+                return [{"outfit_id": "outfit-0", "item_id": "shirt"}, {"outfit_id": "outfit-0", "item_id": "jeans"}, {"outfit_id": "outfit-8", "item_id": "jacket"}]
+            return []
+
+        with patch.object(bootstrap_service, "fetch_all", side_effect=read), patch.object(bootstrap_service, "fetch_one", return_value={"language": "en"}):
+            result = bootstrap_service.fetch_bootstrap(None, user)
+        self.assertLess(len(json.dumps(result)), 4000)
+        self.assertEqual(result["profile"]["avatarUrl"], avatar_reference(user))
+        self.assertEqual(len(result["outfits"]), 9)
+        self.assertEqual(result["outfits"][0]["itemIds"], ["shirt", "jeans"])
+        self.assertEqual(result["outfits"][8]["itemIds"], ["jacket"])
+        self.assertEqual(sum("outfit_items" in query for query in queries), 1)
+
+    def test_avatar_reference_preserves_external_urls_and_login_uses_reference(self):
+        from app.services.avatar_service import avatar_reference
+        user = {"id": 7, "username": "Maya", "email": "maya@example.com", "avatar_url": "https://example.com/avatar.jpg"}
+        self.assertEqual(avatar_reference(user), user["avatar_url"])
+        user["avatar_url"] = "data:image/png;base64,aGVsbG8="
+        self.assertEqual(auth_service.build_auth_response(user)["avatarUrl"], avatar_reference(user))
+        self.assertNotIn("base64", profile_service.serialize_profile_user(user)["avatarUrl"])
+        user["avatar_url"] = None
+        self.assertIsNone(avatar_reference(user))
+
+    def test_avatar_image_is_cached_and_wrong_version_is_rejected(self):
+        from app.services.avatar_service import avatar_reference
+        avatar = "data:image/png;base64,aGVsbG8="
+        version = avatar_reference({"id": 1, "avatar_url": avatar}).rsplit("/", 1)[1]
+
+        @contextmanager
+        def connection():
+            yield object()
+
+        def read(_connection, query, params):
+            return {"avatar_url": avatar} if params == (1, version) else None
+
+        with patch.object(profile_router_module, "get_db", connection), patch.object(profile_router_module, "fetch_one", side_effect=read):
+            response = profile_router_module.get_profile_avatar(1, version, None)
+            self.assertEqual(response.body, b"hello")
+            self.assertEqual(response.media_type, "image/png")
+            self.assertIn("immutable", response.headers["cache-control"])
+            cached = profile_router_module.get_profile_avatar(1, version, response.headers["etag"])
+            self.assertEqual(cached.status_code, 304)
+            self.assertEqual(cached.body, b"")
+            for invalid in ["wrong", "0" * 32]:
+                with self.assertRaises(backend_main.HTTPException) as error:
+                    profile_router_module.get_profile_avatar(1, invalid, None)
+                self.assertEqual(error.exception.status_code, 404)
+            with patch.object(profile_router_module, "fetch_one", return_value={"avatar_url": "data:image/svg+xml;base64,aGVsbG8="}):
+                with self.assertRaises(backend_main.HTTPException):
+                    profile_router_module.get_profile_avatar(1, version, None)

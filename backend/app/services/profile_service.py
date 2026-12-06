@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from psycopg import Connection
 
 from app.db import execute, fetch_one
+from app.services.avatar_service import USER_COLUMNS, avatar_reference
 
 
 def normalize_avatar_url(avatar_url: str | None) -> str | None:
@@ -29,7 +30,7 @@ def serialize_profile_user(user: dict[str, Any]) -> dict[str, Any]:
         "id": user["id"],
         "username": user["username"],
         "email": user["email"],
-        "avatarUrl": user.get("avatar_url"),
+        "avatarUrl": avatar_reference(user),
         "gender": user.get("gender"),
         "birthday": user.get("birthday"),
         "address": user.get("address"),
@@ -43,7 +44,7 @@ def update_profile_avatar(connection: Connection[Any], user_id: int, avatar_url:
         "UPDATE users SET avatar_url = %s WHERE id = %s",
         (avatar_url, user_id),
     )
-    updated = fetch_one(connection, "SELECT id, username, email, avatar_url, gender, birthday, address FROM users WHERE id = %s", (user_id,))
+    updated = fetch_one(connection, f"SELECT {USER_COLUMNS} FROM users WHERE id = %s", (user_id,))
     if not updated:
         raise HTTPException(status_code=404, detail="User not found")
     return serialize_profile_user(updated)
@@ -58,7 +59,7 @@ def update_profile_details(
     address: str | None,
 ) -> dict[str, Any]:
     """Update editable profile fields and keep the current username when blank."""
-    current = fetch_one(connection, "SELECT id, username, email, avatar_url, gender, birthday, address FROM users WHERE id = %s", (user_id,))
+    current = fetch_one(connection, f"SELECT {USER_COLUMNS} FROM users WHERE id = %s", (user_id,))
     if not current:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -78,7 +79,7 @@ def update_profile_details(
             user_id,
         ),
     )
-    updated = fetch_one(connection, "SELECT id, username, email, avatar_url, gender, birthday, address FROM users WHERE id = %s", (user_id,))
+    updated = fetch_one(connection, f"SELECT {USER_COLUMNS} FROM users WHERE id = %s", (user_id,))
     if not updated:
         raise HTTPException(status_code=404, detail="User not found")
     return serialize_profile_user(updated)

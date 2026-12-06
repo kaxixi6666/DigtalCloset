@@ -7,16 +7,7 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
-
-function readFileAsDataUrl(file: File) {
-  // File inputs provide avatar data directly in browsers without Capacitor camera APIs.
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
-    reader.onerror = () => reject(new Error("Unable to read avatar file."));
-    reader.readAsDataURL(file);
-  });
-}
+import { dataUrlToCompressedImage, fileToCompressedDataUrl } from "../items/item-image";
 
 /** Renders profile editing, avatar upload, and native photo selection controls. */
 export function ProfileEditScreen() {
@@ -54,7 +45,7 @@ export function ProfileEditScreen() {
     const file = event.target.files?.[0];
     if (!file) return;
     try {
-      const nextAvatar = await readFileAsDataUrl(file);
+      const nextAvatar = await fileToCompressedDataUrl(file, 512);
       await persistAvatar(nextAvatar);
     } catch {
       toast.error(t("profilePhotoUpdateError"));
@@ -100,11 +91,13 @@ export function ProfileEditScreen() {
       const photo = await Camera.getPhoto({
         source: source === "camera" ? CameraSource.Camera : CameraSource.Photos,
         resultType: CameraResultType.DataUrl,
-        quality: 85,
+        quality: 80,
+        width: 512,
+        height: 512,
       });
 
       if (photo.dataUrl) {
-        await persistAvatar(photo.dataUrl);
+        await persistAvatar(await dataUrlToCompressedImage(photo.dataUrl, 512));
       }
     } catch (error) {
       const message = error instanceof Error ? error.message.toLowerCase() : "";

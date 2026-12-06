@@ -67,7 +67,7 @@ export function OutfitScreen() {
           <div className="grid grid-cols-2 gap-3">
             {selectedItems.map((item) => (
               <div key={item.id} className="overflow-hidden rounded-[18px] bg-[#f2ece4]">
-                <img src={item.image} alt={item.name} className="aspect-[1.2] w-full object-cover" />
+                <img loading="lazy" decoding="async" src={item.image} alt={item.name} className="aspect-[1.2] w-full object-cover" />
               </div>
             ))}
           </div>
@@ -133,7 +133,7 @@ export function OutfitScreen() {
                 selected ? "bg-[#eef4ef] ring-2 ring-[#a9c8b5]" : "bg-white"
               }`}
             >
-              <img src={item.image} alt={item.name} className="h-24 w-24 rounded-[18px] object-cover" />
+              <img loading="lazy" decoding="async" src={item.image} alt={item.name} className="h-24 w-24 rounded-[18px] object-cover" />
               <div className="flex-1">
                 <div className="text-base font-semibold text-stone-900">{item.name}</div>
                 <div className="mt-1 text-sm text-stone-500">{getLocalizedCategoryLabel(item.category, t)}</div>

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from typing import Any
+import base64
+import binascii
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Header, HTTPException
+from starlette.responses import Response
 from pydantic import BaseModel
 
-from app.db import get_db
+from app.db import get_db, fetch_one
 from app.services import auth_service, profile_service
 
 
@@ -53,3 +56,26 @@ def update_profile_details(
             payload.birthday,
             payload.address,
         )
+
+
+@router.get("/api/profile/{user_id}/avatar/{version}")
+def get_profile_avatar(user_id: int, version: str, if_none_match: str | None = Header(default=None)) -> Response:
+    """Serve an avatar by its content fingerprint, independently of app JSON."""
+    if len(version) != 32 or any(char not in "0123456789abcdef" for char in version):
+        raise HTTPException(status_code=404, detail="Avatar not found")
+    with get_db() as connection:
+        row = fetch_one(connection, "SELECT avatar_url FROM users WHERE id = %s AND md5(avatar_url) = %s", (user_id, version))
+    if not row or not row["avatar_url"]:
+        raise HTTPException(status_code=404, detail="Avatar not found")
+    try:
+        metadata, encoded = row["avatar_url"].split(",", 1)
+        media_type = metadata.removeprefix("data:").removesuffix(";base64")
+        if not metadata.endswith(";base64") or media_type not in {"image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"}:
+            raise ValueError("Unsupported avatar")
+        content = base64.b64decode(encoded, validate=True)
+    except (ValueError, binascii.Error):
+        raise HTTPException(status_code=404, detail="Avatar not found") from None
+    headers = {"Cache-Control": "public, max-age=86400, immutable", "ETag": f'"{version}"', "X-Content-Type-Options": "nosniff"}
+    if if_none_match == headers["ETag"]:
+        return Response(status_code=304, headers=headers)
+    return Response(content=content, media_type=media_type, headers=headers)

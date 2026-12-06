@@ -24,6 +24,20 @@ function buildUrl(path: string) {
   return activeApiBaseUrl ? `${activeApiBaseUrl}${path}` : path;
 }
 
+function resolveAvatarUrls<T>(data: T): T {
+  // Avatar endpoints live on the API origin, including on Pages and native apps.
+  if (data && typeof data === "object") {
+    const record = data as Record<string, unknown>;
+    if (typeof record.avatarUrl === "string" && record.avatarUrl.startsWith("/api/profile/")) {
+      record.avatarUrl = buildUrl(record.avatarUrl);
+    }
+    if (record.profile && typeof record.profile === "object") {
+      resolveAvatarUrls(record.profile);
+    }
+  }
+  return data;
+}
+
 function formatErrorData(data: unknown) {
   // HTML responses usually mean the frontend dev server handled an API URL.
   if (typeof data === "string") {
@@ -72,7 +86,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       throw new Error(message || `${init?.method ?? "GET"} ${url} failed: ${nativeResponse.status}`);
     }
 
-    return nativeResponse.data as T;
+    return resolveAvatarUrls(nativeResponse.data as T);
   }
 
   const response = await fetch(url, {
@@ -85,7 +99,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(formatErrorData(message) || `${init?.method ?? "GET"} ${url} failed: ${response.status}`);
   }
 
-  return response.json() as Promise<T>;
+  return resolveAvatarUrls(await response.json() as T);
 }
 
 /** API client methods for the backend routes used by the app. */

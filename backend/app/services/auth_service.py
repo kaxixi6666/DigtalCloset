@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from psycopg import Connection
 
 from app.db import execute, fetch_one
+from app.services.avatar_service import USER_COLUMNS, avatar_reference
 
 
 VERIFICATION_CODE_TTL_SECONDS = 300
@@ -147,7 +148,7 @@ def build_auth_response(user: dict[str, Any]) -> dict[str, Any]:
         "id": user["id"],
         "username": user["username"],
         "email": user["email"],
-        "avatarUrl": user.get("avatar_url"),
+        "avatarUrl": avatar_reference(user),
         "token": uuid4().hex,
     }
 
@@ -248,7 +249,7 @@ def resolve_user(connection: Connection[Any], email: str | None) -> dict[str, An
 
     return fetch_one(
         connection,
-        "SELECT id, username, email, avatar_url, gender, birthday, address FROM users WHERE email = %s",
+        f"SELECT {USER_COLUMNS} FROM users WHERE email = %s",
         (normalized_email,),
     )
 
@@ -265,7 +266,7 @@ def login_user(connection: Connection[Any], email: str, password: str) -> dict[s
     """Authenticate a user with exact email and password values."""
     user = fetch_one(
         connection,
-        "SELECT id, username, email, avatar_url FROM users WHERE email = %s AND password = %s",
+        f"SELECT {USER_COLUMNS} FROM users WHERE email = %s AND password = %s",
         (email, password),
     )
     if not user:
@@ -298,7 +299,7 @@ def register_user(
         "id": user["id"],
         "username": user["username"],
         "email": user["email"],
-        "avatarUrl": user.get("avatar_url"),
+        "avatarUrl": avatar_reference(user),
     }
 
 
@@ -382,9 +383,9 @@ def login_user_with_code(
     consume_verification_code(connection, login_type, target, code)
 
     if resolved_phone:
-        user = fetch_one(connection, "SELECT id, username, email, avatar_url FROM users WHERE phone = %s", (resolved_phone,))
+        user = fetch_one(connection, f"SELECT {USER_COLUMNS} FROM users WHERE phone = %s", (resolved_phone,))
     else:
-        user = fetch_one(connection, "SELECT id, username, email, avatar_url FROM users WHERE email = %s", (resolved_email,))
+        user = fetch_one(connection, f"SELECT {USER_COLUMNS} FROM users WHERE email = %s", (resolved_email,))
 
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
