@@ -102,12 +102,21 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
     const requestId = latestBootstrapRequestId.current + 1;
     latestBootstrapRequestId.current = requestId;
-    const data = await api.bootstrap();
-    if (latestBootstrapRequestId.current === requestId) {
-      setState(data);
-      setIsLoading(false);
+    setIsLoading(true);
+    try {
+      const data = await api.bootstrap();
+      if (latestBootstrapRequestId.current === requestId) {
+        setState(data);
+        setIsLoading(false);
+      }
+      return data;
+    } catch (error) {
+      if (latestBootstrapRequestId.current === requestId) {
+        setState(emptyState);
+        setIsLoading(false);
+      }
+      throw error;
     }
-    return data;
   }
 
   useEffect(() => {

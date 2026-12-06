@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { api } from "../../api";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
-import { hasAuthSession, setAuthSession } from "../../auth";
+import { clearAuthSession, hasAuthSession, setAuthSession } from "../../auth";
 import { AuthLanguageSelector } from "../auth/AuthLanguageSelector";
 
 /** Renders password and verification-code login flows. */
@@ -45,7 +45,7 @@ export function LoginScreen() {
     return () => window.clearInterval(timer);
   }, [countdown]);
 
-  if (hasAuthSession()) {
+  if (hasAuthSession() && !isSubmitting) {
     return <Navigate to={redirectTarget} replace />;
   }
 
@@ -176,6 +176,8 @@ export function LoginScreen() {
       await reloadBootstrap();
       navigate(redirectTarget, { replace: true });
     } catch (error) {
+      clearAuthSession();
+      await reloadBootstrap();
       setSubmitError(error instanceof Error && error.message ? error.message : t("loginFailed"));
     } finally {
       setIsSubmitting(false);

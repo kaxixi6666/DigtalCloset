@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { api } from "../../api";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
-import { hasAuthSession, setAuthSession } from "../../auth";
+import { clearAuthSession, hasAuthSession, setAuthSession } from "../../auth";
 import { AuthLanguageSelector } from "../auth/AuthLanguageSelector";
 
 /** Renders email and phone registration through verification codes. */
@@ -42,7 +42,7 @@ export function RegisterScreen() {
     return () => window.clearInterval(timer);
   }, [countdown]);
 
-  if (hasAuthSession()) {
+  if (hasAuthSession() && !isSubmitting) {
     return <Navigate to={redirectTarget} replace />;
   }
 
@@ -158,6 +158,8 @@ export function RegisterScreen() {
       await reloadBootstrap();
       navigate(redirectTarget, { replace: true });
     } catch (error) {
+      clearAuthSession();
+      await reloadBootstrap();
       setSubmitError(error instanceof Error && error.message ? error.message : t("registerFailed"));
     } finally {
       setIsSubmitting(false);

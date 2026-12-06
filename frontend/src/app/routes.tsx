@@ -15,6 +15,7 @@ import { RegisterScreen } from "./components/screens/RegisterScreen";
 import { MarketplaceDetailScreen } from "./components/screens/MarketplaceDetailScreen";
 import { ProfileEditScreen } from "./components/screens/ProfileEditScreen";
 import { hasAuthSession } from "./auth";
+import { AccountDataGate } from "./components/auth/AccountDataGate";
 
 const viteBaseUrl = import.meta.env.BASE_URL;
 const routerBasename = viteBaseUrl.startsWith(".") ? "/" : viteBaseUrl;
@@ -34,7 +35,7 @@ function RequireAuth() {
     return <Navigate to="/login" replace state={{ from }} />;
   }
 
-  return <Outlet />;
+  return <AccountDataGate><Outlet /></AccountDataGate>;
 }
 
 export const router = createBrowserRouter([
