@@ -9,19 +9,27 @@ import { ItemDetailScreen } from "./components/screens/ItemDetailScreen";
 import { AddItemScreen } from "./components/screens/AddItemScreen";
 import { ChatScreen } from "./components/screens/ChatScreen";
 import { SettingsScreen } from "./components/screens/SettingsScreen";
+import { PremiumScreen } from "./components/screens/PremiumScreen";
 import { LoginScreen } from "./components/screens/LoginScreen";
 import { RegisterScreen } from "./components/screens/RegisterScreen";
 import { MarketplaceDetailScreen } from "./components/screens/MarketplaceDetailScreen";
-import { hasAuthToken } from "./auth";
+import { ProfileEditScreen } from "./components/screens/ProfileEditScreen";
+import { hasAuthSession } from "./auth";
 
+const viteBaseUrl = import.meta.env.BASE_URL;
+const routerBasename = viteBaseUrl.startsWith(".") ? "/" : viteBaseUrl;
+
+/** Redirects the index route to the signed-in profile or login screen. */
 function AuthRedirect() {
-  return <Navigate to={hasAuthToken() ? "/profile" : "/login"} replace />;
+  return <Navigate to={hasAuthSession() ? "/profile" : "/login"} replace />;
 }
 
+/** Protects app routes and preserves the attempted URL for login redirects. */
 function RequireAuth() {
   const location = useLocation();
 
-  if (!hasAuthToken()) {
+  if (!hasAuthSession()) {
+    // Preserve the full attempted location so login can return to the same route.
     const from = `${location.pathname}${location.search}${location.hash}`;
     return <Navigate to="/login" replace state={{ from }} />;
   }
@@ -46,6 +54,7 @@ export const router = createBrowserRouter([
           { path: "marketplace", Component: MarketplaceScreen },
           { path: "favorites", Component: FavoritesScreen },
           { path: "profile", Component: ProfileScreen },
+          { path: "premium", Component: PremiumScreen },
           { path: "chat", Component: ChatScreen },
           { path: "settings", Component: SettingsScreen },
         ],
@@ -57,6 +66,10 @@ export const router = createBrowserRouter([
       {
         path: "/add-item",
         Component: AddItemScreen,
+      },
+      {
+        path: "/profile/edit",
+        Component: ProfileEditScreen,
       },
       {
         path: "/marketplace/:listingId",
@@ -72,4 +85,6 @@ export const router = createBrowserRouter([
     path: "/register",
     Component: RegisterScreen,
   },
-]);
+], {
+  basename: routerBasename,
+});

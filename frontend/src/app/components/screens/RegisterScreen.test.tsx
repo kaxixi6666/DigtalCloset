@@ -25,7 +25,7 @@ vi.mock("../../app-data", () => ({
 }));
 
 vi.mock("../../auth", () => ({
-  hasAuthToken: () => false,
+  hasAuthSession: () => false,
   setAuthSession: (...args: unknown[]) => setAuthSessionMock(...args),
 }));
 
@@ -105,5 +105,58 @@ describe("RegisterScreen", () => {
       expect(setAuthSessionMock).toHaveBeenCalledWith("token123", "phone-819012345678@mock.local"),
     );
     await waitFor(() => expect(reloadBootstrapMock).toHaveBeenCalled());
+  });
+
+  it.each(["email", "phone"] as const)("registers with an autofilled fixed mock code for %s", async (type) => {
+    const target = type === "email" ? "newuser@example.com" : "+819012345678";
+    const email = type === "email" ? target : "phone-819012345678@mock.local";
+    sendRegisterCodeMock.mockResolvedValue({ ok: true, expiresIn: 300, delivery: "mock", mockCode: "123456" });
+    registerWithCodeMock.mockResolvedValue({ id: 3, username: "Test", email });
+    loginMock.mockResolvedValue({ id: 3, username: "Test", email, token: "mock-token" });
+    reloadBootstrapMock.mockResolvedValue({});
+    render(
+      <I18nProvider>
+        <MemoryRouter initialEntries={["/register"]}>
+          <Routes>
+            <Route path="/register" element={<RegisterScreen />} />
+            <Route path="/profile" element={<div>Profile loaded</div>} />
+          </Routes>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    if (type === "phone") fireEvent.click(screen.getByRole("button", { name: "Phone Register" }));
+    fireEvent.change(screen.getByLabelText(type === "email" ? "Email" : "Phone"), { target: { value: target } });
+    fireEvent.click(screen.getByRole("button", { name: "Send Code" }));
+    expect(await screen.findByText("Test verification code: 123456. No email or SMS was sent.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Verification Code")).toHaveValue("123456");
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "test-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create Account" }));
+    expect(await screen.findByText("Profile loaded")).toBeInTheDocument();
+    expect(registerWithCodeMock).toHaveBeenCalledWith({ type, [type]: target, code: "123456", password: "test-password" });
+    expect(setAuthSessionMock).toHaveBeenCalledWith("mock-token", email);
+  });
+
+  it("shows a deployment error when email verification falls back to server logs", async () => {
+    sendRegisterCodeMock.mockResolvedValue({ ok: true, expiresIn: 300, delivery: "log" });
+
+    render(
+      <I18nProvider>
+        <MemoryRouter initialEntries={["/register"]}>
+          <Routes>
+            <Route path="/register" element={<RegisterScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "newuser@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send Code" }));
+
+    await waitFor(() =>
+      expect(sendRegisterCodeMock).toHaveBeenCalledWith({ type: "email", email: "newuser@example.com" }),
+    );
+    expect(
+      screen.getByText("Email delivery is not configured on the server. Add SMTP settings before using email registration."),
+    ).toBeInTheDocument();
   });
 });

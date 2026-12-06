@@ -38,12 +38,14 @@ class ItemScorePayload(BaseModel):
 
 @router.get("/api/items/{item_id}")
 def get_item(item_id: str) -> dict[str, Any]:
+    """Return one closet item by id."""
     with get_db() as connection:
         return item_service.get_item_by_id(connection, item_id)
 
 
 @router.post("/api/items")
 def create_item(payload: ItemCreate, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+    """Create a closet item for the authenticated user."""
     with get_db() as connection:
         user = auth_service.require_user(connection, x_closet_user_email)
         return item_service.create_item(connection, user["id"], payload)
@@ -55,6 +57,7 @@ def update_item(
     payload: ItemUpdate,
     x_closet_user_email: str | None = Header(default=None),
 ) -> dict[str, Any]:
+    """Update an authenticated user's closet item."""
     with get_db() as connection:
         user = auth_service.require_user(connection, x_closet_user_email)
         return item_service.update_item(connection, user["id"], item_id, payload)
@@ -62,6 +65,7 @@ def update_item(
 
 @router.delete("/api/items/{item_id}")
 def delete_item(item_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, bool]:
+    """Delete a closet item owned by the authenticated user."""
     with get_db() as connection:
         user = auth_service.require_user(connection, x_closet_user_email)
         return item_service.delete_item(connection, user["id"], item_id)
@@ -69,6 +73,7 @@ def delete_item(item_id: str, x_closet_user_email: str | None = Header(default=N
 
 @router.post("/api/items/{item_id}/wear")
 def mark_item_worn(item_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+    """Increment the wear count for an authenticated user's closet item."""
     with get_db() as connection:
         user = auth_service.require_user(connection, x_closet_user_email)
         return item_service.mark_item_worn(connection, user["id"], item_id)
@@ -80,6 +85,7 @@ def score_item(
     payload: ItemScorePayload,
     x_closet_user_email: str | None = Header(default=None),
 ) -> dict[str, Any]:
+    """Store one supported companion score for an authenticated user's closet item."""
     with get_db() as connection:
         user = auth_service.require_user(connection, x_closet_user_email)
         return item_service.score_item(connection, user["id"], item_id, payload.score)
@@ -91,6 +97,7 @@ def sell_item(
     payload: ItemSellPayload,
     x_closet_user_email: str | None = Header(default=None),
 ) -> dict[str, Any]:
+    """Create or update the marketplace listing for an authenticated user's closet item."""
     with get_db() as connection:
         user = auth_service.require_user(connection, x_closet_user_email)
         return item_service.sell_item(connection, user, item_id, payload)

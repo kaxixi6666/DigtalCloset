@@ -8,12 +8,14 @@ interface ClothingCardProps {
   onDelete: (id: string) => void;
 }
 
+/** Displays a closet item card with detail navigation and long-press delete controls. */
 export function ClothingCard({ item, onDelete }: ClothingCardProps) {
   const navigate = useNavigate();
   const [showDeleteMenu, setShowDeleteMenu] = useState(false);
   const longPressTimer = useRef<number | null>(null);
 
   const handleTouchStart = () => {
+    // Long press exposes delete without interfering with normal tap navigation.
     longPressTimer.current = window.setTimeout(() => {
       setShowDeleteMenu(true);
     }, 500);
@@ -26,6 +28,7 @@ export function ClothingCard({ item, onDelete }: ClothingCardProps) {
   };
 
   const handleClick = () => {
+    // When the delete menu is visible, taps are reserved for that menu.
     if (!showDeleteMenu) {
       navigate(`/item/${item.id}`);
     }

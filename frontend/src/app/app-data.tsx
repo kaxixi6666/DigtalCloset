@@ -3,10 +3,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { api } from "./api";
+import { hasAuthSession } from "./auth";
 import type { BootstrapResponse, ChatMessage, ClosetItem, MarketplaceItem, Outfit, Profile, SupportedLanguage } from "./types";
 
 type AppDataContextValue = BootstrapResponse & {
@@ -43,6 +45,7 @@ type AppDataContextValue = BootstrapResponse & {
   sendMessage: (text: string) => Promise<ChatMessage>;
   updateLanguagePreference: (language: SupportedLanguage) => Promise<void>;
   updateProfileAvatar: (avatarUrl: string | null) => Promise<void>;
+  updateProfile: (payload: { username?: string; gender?: string; birthday?: string; address?: string }) => Promise<void>;
   setProfile: (profile: Profile | ((current: Profile) => Profile)) => void;
 };
 
@@ -54,10 +57,13 @@ const emptyState: BootstrapResponse = {
   outfits: [],
   messages: [],
   profile: {
-    id: 1,
-    username: "Maya Chen",
-    email: "maya@example.com",
+    id: 0,
+    username: "",
+    email: "",
     avatarUrl: null,
+    gender: null,
+    birthday: null,
+    address: null,
     totalItems: 0,
     listings: 0,
     favorites: 0,
@@ -68,6 +74,7 @@ const emptyState: BootstrapResponse = {
 };
 
 function recomputeProfile(current: BootstrapResponse): Profile {
+  // Derived profile counters stay aligned with optimistic local item/listing updates.
   return {
     ...current.profile,
     totalItems: current.items.length,
@@ -78,25 +85,55 @@ function recomputeProfile(current: BootstrapResponse): Profile {
   };
 }
 
+/** Loads and mutates the authenticated user's app data for descendant screens. */
 export function AppDataProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<BootstrapResponse>(emptyState);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => hasAuthSession());
+  const latestBootstrapRequestId = useRef(0);
 
   async function loadBootstrap() {
+    if (!hasAuthSession()) {
+      // Invalidate in-flight bootstrap responses when the session disappears.
+      latestBootstrapRequestId.current += 1;
+      setState(emptyState);
+      setIsLoading(false);
+      return emptyState;
+    }
+
+    const requestId = latestBootstrapRequestId.current + 1;
+    latestBootstrapRequestId.current = requestId;
     const data = await api.bootstrap();
-    setState(data);
-    setIsLoading(false);
+    if (latestBootstrapRequestId.current === requestId) {
+      setState(data);
+      setIsLoading(false);
+    }
     return data;
   }
 
   useEffect(() => {
     let cancelled = false;
-    api.bootstrap().then((data) => {
-      if (!cancelled) {
-        setState(data);
-        setIsLoading(false);
-      }
-    });
+    if (!hasAuthSession()) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const requestId = latestBootstrapRequestId.current + 1;
+    latestBootstrapRequestId.current = requestId;
+    api.bootstrap()
+      .then((data) => {
+        // Only the newest bootstrap request is allowed to hydrate shared state.
+        if (!cancelled && latestBootstrapRequestId.current === requestId) {
+          setState(data);
+          setIsLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled && latestBootstrapRequestId.current === requestId) {
+          setState(emptyState);
+          setIsLoading(false);
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -123,6 +160,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           const next = {
             ...current,
             items: current.items.map((item) => (item.id === itemId ? updated : item)),
+            // Marketplace cards mirror editable closet fields for listed items.
             marketplaceItems: current.marketplaceItems.map((item) =>
               item.itemId === itemId
                 ? {
@@ -147,6 +185,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
             ...current,
             items: current.items.filter((item) => item.id !== itemId),
             marketplaceItems: current.marketplaceItems.filter((item) => item.itemId !== itemId),
+            // Existing outfits remain but no longer reference deleted item ids.
             outfits: current.outfits.map((outfit) => ({
               ...outfit,
               itemIds: outfit.itemIds.filter((entry) => entry !== itemId),
@@ -175,6 +214,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         const listing = await api.sellItem(itemId, { price, currency });
         setState((current) => {
           const exists = current.marketplaceItems.some((item) => item.id === listing.id);
+          // Selling an already listed item updates that listing instead of duplicating it.
           const next = {
             ...current,
             marketplaceItems: exists
@@ -223,6 +263,24 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
             username: updated.username,
             email: updated.email,
             avatarUrl: updated.avatarUrl ?? null,
+            gender: updated.gender ?? null,
+            birthday: updated.birthday ?? null,
+            address: updated.address ?? null,
+          },
+        }));
+      },
+      async updateProfile(payload) {
+        const updated = await api.updateProfile(payload);
+        setState((current) => ({
+          ...current,
+          profile: {
+            ...current.profile,
+            username: updated.username,
+            email: updated.email,
+            avatarUrl: updated.avatarUrl ?? null,
+            gender: updated.gender ?? null,
+            birthday: updated.birthday ?? null,
+            address: updated.address ?? null,
           },
         }));
       },
@@ -239,6 +297,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
 }
 
+/** Returns the shared app data context for screens under AppDataProvider. */
 export function useAppData() {
   const context = useContext(AppDataContext);
   if (!context) {

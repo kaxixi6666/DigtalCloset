@@ -4,6 +4,8 @@ import { AppDataProvider, useAppData } from "./app-data";
 import type { BootstrapResponse, ClosetItem, MarketplaceItem, Outfit } from "./types";
 import { api } from "./api";
 
+const hasAuthSessionMock = vi.fn();
+
 vi.mock("./api", () => ({
   api: {
     bootstrap: vi.fn(),
@@ -19,10 +21,25 @@ vi.mock("./api", () => ({
     sendMessage: vi.fn(),
     updateLanguage: vi.fn(),
     updateProfileAvatar: vi.fn(),
+    updateProfile: vi.fn(),
   },
 }));
 
+vi.mock("./auth", () => ({
+  hasAuthSession: () => hasAuthSessionMock(),
+}));
+
 const mockedApi = vi.mocked(api);
+
+function createDeferredPromise<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
 
 function makeBootstrapResponse(overrides: Partial<BootstrapResponse> = {}): BootstrapResponse {
   return {
@@ -52,6 +69,9 @@ function makeBootstrapResponse(overrides: Partial<BootstrapResponse> = {}): Boot
       username: "Maya Chen",
       email: "maya@example.com",
       avatarUrl: null,
+      gender: null,
+      birthday: null,
+      address: null,
       totalItems: 1,
       listings: 0,
       favorites: 0,
@@ -65,11 +85,29 @@ function makeBootstrapResponse(overrides: Partial<BootstrapResponse> = {}): Boot
 
 describe("AppDataProvider", () => {
   beforeEach(() => {
+    hasAuthSessionMock.mockReturnValue(true);
     mockedApi.bootstrap.mockResolvedValue(makeBootstrapResponse());
     mockedApi.createItem.mockReset();
     mockedApi.updateItem.mockReset();
     mockedApi.deleteItem.mockReset();
     mockedApi.updateProfileAvatar.mockReset();
+    mockedApi.updateProfile.mockReset();
+  });
+
+  it("skips bootstrap when there is no authenticated session", async () => {
+    hasAuthSessionMock.mockReturnValue(false);
+
+    const { result } = renderHook(() => useAppData(), {
+      wrapper: AppDataProvider,
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(mockedApi.bootstrap).not.toHaveBeenCalled();
+    expect(result.current.profile).toMatchObject({
+      id: 0,
+      username: "",
+      email: "",
+    });
   });
 
   it("adds a created item to the front of the closet and updates totals", async () => {
@@ -113,6 +151,34 @@ describe("AppDataProvider", () => {
     expect(result.current.items[0]).toEqual(createdItem);
     expect(result.current.profile.totalItems).toBe(2);
     expect(mockedApi.createItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not expose seeded profile data before bootstrap resolves", async () => {
+    const deferredBootstrap = createDeferredPromise<BootstrapResponse>();
+    mockedApi.bootstrap.mockReturnValueOnce(deferredBootstrap.promise);
+
+    const { result } = renderHook(() => useAppData(), {
+      wrapper: AppDataProvider,
+    });
+
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.profile).toMatchObject({
+      id: 0,
+      username: "",
+      email: "",
+    });
+
+    await act(async () => {
+      deferredBootstrap.resolve(makeBootstrapResponse());
+      await deferredBootstrap.promise;
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.profile).toMatchObject({
+      id: 1,
+      username: "Maya Chen",
+      email: "maya@example.com",
+    });
   });
 
   it("removes a deleted item from closet, marketplace, and outfits", async () => {
@@ -210,6 +276,9 @@ describe("AppDataProvider", () => {
       username: "Maya Chen",
       email: "maya@example.com",
       avatarUrl: "data:image/jpeg;base64,avatar",
+      gender: null,
+      birthday: null,
+      address: null,
     });
 
     const { result } = renderHook(() => useAppData(), {
@@ -226,5 +295,45 @@ describe("AppDataProvider", () => {
       avatarUrl: "data:image/jpeg;base64,avatar",
     });
     expect(result.current.profile.avatarUrl).toBe("data:image/jpeg;base64,avatar");
+  });
+
+  it("updates profile details from the backend response", async () => {
+    mockedApi.updateProfile.mockResolvedValue({
+      id: 1,
+      username: "Maya Lane",
+      email: "maya@example.com",
+      avatarUrl: null,
+      gender: "Female",
+      birthday: "1998-08-06",
+      address: "Tokyo",
+    });
+
+    const { result } = renderHook(() => useAppData(), {
+      wrapper: AppDataProvider,
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.updateProfile({
+        username: "Maya Lane",
+        gender: "Female",
+        birthday: "1998-08-06",
+        address: "Tokyo",
+      });
+    });
+
+    expect(mockedApi.updateProfile).toHaveBeenCalledWith({
+      username: "Maya Lane",
+      gender: "Female",
+      birthday: "1998-08-06",
+      address: "Tokyo",
+    });
+    expect(result.current.profile).toMatchObject({
+      username: "Maya Lane",
+      gender: "Female",
+      birthday: "1998-08-06",
+      address: "Tokyo",
+    });
   });
 });

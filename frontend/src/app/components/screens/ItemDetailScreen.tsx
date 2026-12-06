@@ -10,6 +10,7 @@ import { useI18n } from "../../i18n";
 const saleCurrencies = ["JPY", "RMB", "USD", "EUR", "THB"] as const;
 const scoreOptions = [100, 80, 60, 30, 0] as const;
 
+/** Renders item editing, wear count, score, delete, and sell actions. */
 export function ItemDetailScreen() {
   const navigate = useNavigate();
   const { language, t } = useI18n();
@@ -29,6 +30,7 @@ export function ItemDetailScreen() {
 
   useEffect(() => {
     if (!item) return;
+    // The edit form stores seasons as an array while saved items store a slash-delimited string.
     const seasons = item.season ? item.season.split("/").map((tag) => tag.trim()).filter(Boolean) : [];
     setEditFormState({
       name: item.name,
@@ -56,6 +58,7 @@ export function ItemDetailScreen() {
 
   const seasons = useMemo(() => {
     if (!item?.season) return [];
+    // Detail badges mirror the same slash-delimited season storage used by the form.
     return item.season.split("/").map((tag) => tag.trim()).filter(Boolean);
   }, [item?.season]);
 

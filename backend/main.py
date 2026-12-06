@@ -35,14 +35,16 @@ from app.routers.marketplace import (
     toggle_marketplace_favorite,
 )
 from app.routers.outfits import OutfitCreate, create_outfit, delete_outfit, router as outfits_router
-from app.routers.profile import ProfileAvatarUpdate, router as profile_router, update_profile_avatar
+from app.routers.profile import ProfileAvatarUpdate, ProfileDetailsUpdate, router as profile_router, update_profile_avatar, update_profile_details
 from app.routers.settings import LanguageUpdate, router as settings_router, update_language
+from app.routers.membership import router as membership_router
 from app.services.auth_service import require_user
 from app.services.bootstrap_service import fetch_bootstrap
 from app.services.item_service import parse_item, parse_listing
 
 
 def parse_cors_allow_origins(raw_value: str | None) -> list[str]:
+    """Parse the comma-separated CORS origin list from the environment."""
     if raw_value is None:
         return ["*"]
 
@@ -67,20 +69,24 @@ app.include_router(settings_router)
 app.include_router(profile_router)
 app.include_router(outfits_router)
 app.include_router(chat_router)
+app.include_router(membership_router)
 
 
 @app.on_event("startup")
 def startup_event() -> None:
+    """Initialize database tables and seed data when the API starts."""
     init_db()
 
 
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
+    """Return a simple health response for uptime checks."""
     return {"status": "ok"}
 
 
 @app.get("/api/bootstrap")
 def get_bootstrap(x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+    """Return the authenticated user's initial closet, marketplace, profile, and settings data."""
     with get_db() as connection:
         user = require_user(connection, x_closet_user_email)
         return fetch_bootstrap(connection, user)

@@ -68,6 +68,9 @@ export interface Profile {
   username: string;
   email: string;
   avatarUrl?: string | null;
+  gender?: string | null;
+  birthday?: string | null;
+  address?: string | null;
   totalItems: number;
   listings: number;
   favorites: number;
@@ -77,6 +80,16 @@ export interface SettingsData {
   language: SupportedLanguage;
 }
 
+export interface MembershipInfo {
+  plan: string;
+  isPremium: boolean;
+  status: string;
+  startedAt: string | null;
+  expiresAt: string | null;
+  itemLimit: number;
+  photoLimitPerItem: number;
+}
+
 export interface BootstrapResponse {
   items: ClosetItem[];
   marketplaceItems: MarketplaceItem[];
@@ -84,4 +97,5 @@ export interface BootstrapResponse {
   messages: ChatMessage[];
   profile: Profile;
   settings: SettingsData;
+  membership?: MembershipInfo;
 }

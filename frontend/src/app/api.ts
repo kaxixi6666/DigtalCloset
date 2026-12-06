@@ -8,6 +8,7 @@ import type {
   MarketplaceListingDetail,
   MarketplaceMessage,
   Outfit,
+  Profile,
   SupportedLanguage,
 } from "./types";
 
@@ -23,6 +24,23 @@ function buildUrl(path: string) {
   return activeApiBaseUrl ? `${activeApiBaseUrl}${path}` : path;
 }
 
+function formatErrorData(data: unknown) {
+  // HTML responses usually mean the frontend dev server handled an API URL.
+  if (typeof data === "string") {
+    if (data.trim().startsWith("<!DOCTYPE html") || data.trim().startsWith("<html")) {
+      return "API request returned the frontend HTML. Check the API base URL or proxy configuration.";
+    }
+    return data;
+  }
+
+  if (data && typeof data === "object" && "detail" in data) {
+    const detail = (data as { detail?: unknown }).detail;
+    return typeof detail === "string" ? detail : JSON.stringify(detail);
+  }
+
+  return data ? JSON.stringify(data) : "";
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const userEmail = getAuthUserEmail();
   const headers = {
@@ -33,6 +51,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const url = buildUrl(path);
 
   if (Capacitor.isNativePlatform()) {
+    if (!nativeApiBaseUrl) {
+      throw new Error("Native API base URL is not configured. Set VITE_NATIVE_API_BASE_URL before syncing Android.");
+    }
+
+    // CapacitorHttp accepts structured data, while browser fetch receives a JSON string body.
     const nativeBody =
       typeof init?.body === "string" && init.body.length > 0
         ? JSON.parse(init.body)
@@ -45,11 +68,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
 
     if (nativeResponse.status < 200 || nativeResponse.status >= 300) {
-      const message =
-        typeof nativeResponse.data === "string"
-          ? nativeResponse.data
-          : JSON.stringify(nativeResponse.data);
-      throw new Error(message || `Request failed: ${nativeResponse.status}`);
+      const message = formatErrorData(nativeResponse.data);
+      throw new Error(message || `${init?.method ?? "GET"} ${url} failed: ${nativeResponse.status}`);
     }
 
     return nativeResponse.data as T;
@@ -62,12 +82,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     const message = await response.text();
-    throw new Error(message || `Request failed: ${response.status}`);
+    throw new Error(formatErrorData(message) || `${init?.method ?? "GET"} ${url} failed: ${response.status}`);
   }
 
   return response.json() as Promise<T>;
 }
 
+/** API client methods for the backend routes used by the app. */
 export const api = {
   bootstrap: () => request<BootstrapResponse>("/api/bootstrap"),
   getItem: (itemId: string) => request<ClosetItem>(`/api/items/${itemId}`),
@@ -152,7 +173,12 @@ export const api = {
       body: JSON.stringify({ language }),
     }),
   updateProfileAvatar: (payload: { avatarUrl: string | null }) =>
-    request<{ id: number; username: string; email: string; avatarUrl?: string | null }>("/api/profile/avatar", {
+    request<Pick<Profile, "id" | "username" | "email" | "avatarUrl" | "gender" | "birthday" | "address">>("/api/profile/avatar", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  updateProfile: (payload: { username?: string; gender?: string; birthday?: string; address?: string }) =>
+    request<Pick<Profile, "id" | "username" | "email" | "avatarUrl" | "gender" | "birthday" | "address">>("/api/profile", {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
@@ -162,7 +188,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   sendLoginCode: (payload: { type: "email" | "phone"; email?: string; phone?: string }) =>
-    request<{ ok: boolean; expiresIn: number }>("/api/auth/send-login-code", {
+    request<{ ok: boolean; expiresIn: number; delivery?: "smtp" | "log" | "mock"; mockCode?: string }>("/api/auth/send-login-code", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -172,7 +198,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   sendRegisterCode: (payload: { type: "email" | "phone"; email?: string; phone?: string }) =>
-    request<{ ok: boolean; expiresIn: number }>("/api/auth/send-register-code", {
+    request<{ ok: boolean; expiresIn: number; delivery?: "smtp" | "log" | "mock"; mockCode?: string }>("/api/auth/send-register-code", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -186,4 +212,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  getMembershipInfo: () => request<{ plan: string; isPremium: boolean; status: string; startedAt: string | null; expiresAt: string | null; itemLimit: number; photoLimitPerItem: number }>("/api/membership/me"),
+  upgradeMembership: (plan: "quarterly" | "yearly") => request<{ message: string; startedAt: string; expiresAt: string }>("/api/membership/dev/upgrade", {
+    method: "POST",
+    body: JSON.stringify({ plan }),
+  }),
+  resetMembership: () => request<{ message: string }>("/api/membership/dev/reset", {
+    method: "POST",
+  }),
 };

@@ -25,7 +25,7 @@ vi.mock("../../app-data", () => ({
 }));
 
 vi.mock("../../auth", () => ({
-  hasAuthToken: () => false,
+  hasAuthSession: () => false,
   setAuthSession: (...args: unknown[]) => setAuthSessionMock(...args),
 }));
 
@@ -46,6 +46,33 @@ describe("LoginScreen", () => {
   afterEach(() => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it.each(["email", "phone"] as const)("logs in with an autofilled fixed mock code for %s", async (type) => {
+    const target = type === "email" ? "maya@example.com" : "+819099988877";
+    sendLoginCodeMock.mockResolvedValue({ ok: true, expiresIn: 300, delivery: "mock", mockCode: "123456" });
+    loginWithCodeMock.mockResolvedValue({ id: 1, username: "Maya", email: "maya@example.com", token: "mock-token" });
+    reloadBootstrapMock.mockResolvedValue({});
+    render(
+      <I18nProvider>
+        <MemoryRouter initialEntries={["/login"]}>
+          <Routes>
+            <Route path="/login" element={<LoginScreen />} />
+            <Route path="/profile" element={<div>Profile loaded</div>} />
+          </Routes>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Code Login" }));
+    if (type === "phone") fireEvent.click(screen.getByRole("button", { name: "Phone Login" }));
+    fireEvent.change(screen.getByLabelText(type === "email" ? "Email" : "Phone"), { target: { value: target } });
+    fireEvent.click(screen.getByRole("button", { name: "Send Code" }));
+    expect(await screen.findByText("Test verification code: 123456. No email or SMS was sent.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Verification Code")).toHaveValue("123456");
+    fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
+    expect(await screen.findByText("Profile loaded")).toBeInTheDocument();
+    expect(loginWithCodeMock).toHaveBeenCalledWith({ type, [type]: target, code: "123456" });
+    expect(setAuthSessionMock).toHaveBeenCalledWith("mock-token", "maya@example.com");
   });
 
   it("supports phone verification login while preserving the existing post-login flow", async () => {

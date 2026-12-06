@@ -9,6 +9,7 @@ from app.db import fetch_one
 
 
 def create_message(connection: Connection[Any], user_id: int, text: str, sender: str) -> dict[str, Any]:
+    """Insert a chat message for a user and return the serialized row."""
     row = fetch_one(
         connection,
         """

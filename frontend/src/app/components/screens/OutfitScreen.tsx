@@ -2,14 +2,43 @@ import { useMemo, useState } from "react";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 
+const getLocalizedCategoryLabel = (category: string, t: (key: string) => string) => {
+  if (category === "Tops") return t("categoryTops");
+  if (category === "Bottoms") return t("categoryBottoms");
+  if (category === "Dresses") return t("categoryDresses");
+  if (category === "Shoes") return t("categoryShoes");
+  if (category === "Outerwear") return t("categoryOuterwear");
+  if (category === "Accessories") return t("categoryAccessories");
+  if (category === "Sets") return t("categorySets");
+  return category;
+};
+
+/** Renders the outfit builder and saves outfits from two to four selected items. */
 export function OutfitScreen() {
   const { t } = useI18n();
   const { items, createOutfit } = useAppData();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState("All");
+
+  const categoryFilters = useMemo(
+    () => [
+      { value: "All", label: t("filterAll") },
+      ...Array.from(new Set(items.map((item) => item.category).filter(Boolean))).map((category) => ({
+        value: category,
+        label: getLocalizedCategoryLabel(category, t),
+      })),
+    ],
+    [items, t],
+  );
 
   const selectedItems = useMemo(
     () => items.filter((item) => selectedIds.includes(item.id)),
     [items, selectedIds],
+  );
+
+  const filteredItems = useMemo(
+    () => items.filter((item) => selectedCategory === "All" || item.category === selectedCategory),
+    [items, selectedCategory],
   );
 
   const toggleItem = (id: string) => {
@@ -18,6 +47,7 @@ export function OutfitScreen() {
         return current.filter((entry) => entry !== id);
       }
       if (current.length >= 4) {
+        // The UI caps outfits at four selected closet items.
         return current;
       }
       return [...current, id];
@@ -70,8 +100,28 @@ export function OutfitScreen() {
         </button>
       </div>
 
+      <section className="mt-4">
+        <div className="mb-3 text-sm font-semibold text-stone-900">{t("outfitCategoryFilter")}</div>
+        <div className="flex flex-wrap gap-2">
+          {categoryFilters.map((filter) => (
+            <button
+              key={filter.value}
+              type="button"
+              onClick={() => setSelectedCategory(filter.value)}
+              className={`rounded-full px-4 py-2 text-sm font-medium transition ${
+                selectedCategory === filter.value
+                  ? "bg-[#a9c8b5] text-stone-900"
+                  : "bg-white text-stone-600 shadow-[0_6px_16px_rgba(43,37,28,0.05)]"
+              }`}
+            >
+              {filter.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
       <div className="mt-5 space-y-3">
-        {items.map((item) => {
+        {filteredItems.map((item) => {
           const selected = selectedIds.includes(item.id);
 
           return (
@@ -86,7 +136,7 @@ export function OutfitScreen() {
               <img src={item.image} alt={item.name} className="h-24 w-24 rounded-[18px] object-cover" />
               <div className="flex-1">
                 <div className="text-base font-semibold text-stone-900">{item.name}</div>
-                <div className="mt-1 text-sm text-stone-500">{item.category}</div>
+                <div className="mt-1 text-sm text-stone-500">{getLocalizedCategoryLabel(item.category, t)}</div>
                 <div className="mt-3 inline-flex rounded-full bg-[#f6f2eb] px-3 py-1 text-xs font-medium text-stone-600">
                   {selected ? t("selected") : item.season || t("allSeason")}
                 </div>
@@ -95,6 +145,12 @@ export function OutfitScreen() {
           );
         })}
       </div>
+
+      {filteredItems.length === 0 && (
+        <div className="mt-6 rounded-[24px] bg-white px-6 py-10 text-center text-sm text-stone-500 shadow-[0_12px_30px_rgba(43,37,28,0.06)]">
+          {t("closetEmpty")}
+        </div>
+      )}
     </div>
   );
 }

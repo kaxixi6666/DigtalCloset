@@ -1,3 +1,4 @@
+/** Reads an image file and returns a compressed JPEG data URL when canvas processing is available. */
 export async function fileToCompressedDataUrl(file: File) {
   const originalDataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -23,6 +24,7 @@ export async function fileToCompressedDataUrl(file: File) {
   const context = canvas.getContext("2d");
 
   if (!context) {
+    // Browsers without a 2D canvas context still return the original readable file data.
     return originalDataUrl;
   }
 

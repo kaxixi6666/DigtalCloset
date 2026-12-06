@@ -8,6 +8,7 @@ import { formatPriceByLanguage } from "../../currency";
 import { useI18n } from "../../i18n";
 import type { MarketplaceListingDetail, MarketplaceMessage } from "../../types";
 
+/** Renders listing details and the listing-specific message board. */
 export function MarketplaceDetailScreen() {
   const navigate = useNavigate();
   const { listingId } = useParams();
@@ -26,6 +27,7 @@ export function MarketplaceDetailScreen() {
       if (!listingId) return;
       try {
         setIsLoading(true);
+        // Listing details and messages are independent and can be fetched together.
         const [nextListing, nextMessages] = await Promise.all([
           api.getMarketplaceListing(listingId),
           api.getMarketplaceMessages(listingId),

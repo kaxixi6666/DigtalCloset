@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 import types
 import unittest
@@ -125,6 +126,9 @@ class FakeDB:
                 "phone": None,
                 "password": "password123",
                 "avatar_url": None,
+                "gender": None,
+                "birthday": None,
+                "address": None,
             },
             "alex@example.com": {
                 "id": 2,
@@ -133,6 +137,9 @@ class FakeDB:
                 "phone": None,
                 "password": "password123",
                 "avatar_url": None,
+                "gender": None,
+                "birthday": None,
+                "address": None,
             }
         }
         self.items_by_id = {
@@ -183,10 +190,11 @@ class BackendSmokeTests(unittest.TestCase):
             yield self.db
 
         def fake_require_user(_connection, email):
-            user = self.db.users_by_email.get(email or "maya@example.com")
+            normalized_email = (email or "").strip().lower()
+            user = self.db.users_by_email.get(normalized_email)
             if not user:
                 raise backend_main.HTTPException(status_code=401, detail="User not found")
-            return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+            return {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
 
         def fake_fetch_bootstrap(_connection, user):
             user_id = user["id"]
@@ -224,6 +232,9 @@ class BackendSmokeTests(unittest.TestCase):
                     "username": user["username"],
                     "email": user["email"],
                     "avatarUrl": user.get("avatar_url"),
+                    "gender": user.get("gender"),
+                    "birthday": user.get("birthday"),
+                    "address": user.get("address"),
                     "totalItems": len(items),
                     "listings": len([listing for listing in listings if listing["ownerUserId"] == user["id"]]),
                     "favorites": len([item for item in items if item["isFavorite"]])
@@ -235,11 +246,21 @@ class BackendSmokeTests(unittest.TestCase):
         def fake_fetch_one(_connection, query, params=()):
             normalized = " ".join(query.lower().split())
 
+            if "select membership_type, membership_expires_at from users where id = %s" in normalized:
+                user = next((user for user in self.db.users_by_email.values() if user["id"] == params[0]), None)
+                return None if user is None else {
+                    "membership_type": user.get("membership_type", "free"),
+                    "membership_expires_at": user.get("membership_expires_at"),
+                }
+
+            if "select count(*)" in normalized and "from closet_items where user_id = %s" in normalized:
+                return {"item_count": sum(item["user_id"] == params[0] for item in self.db.items_by_id.values())}
+
             if "select id, username, email" in normalized and "from users where email = %s and password = %s" in normalized:
                 email, password = params
                 user = self.db.users_by_email.get(email)
                 if user and user["password"] == password:
-                    return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+                    return {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
                 return None
 
             if "select id from users where email = %s" in normalized:
@@ -247,10 +268,10 @@ class BackendSmokeTests(unittest.TestCase):
                 user = self.db.users_by_email.get(email)
                 return None if not user else {"id": user["id"]}
 
-            if "select id, username, email, avatar_url from users where email = %s" in normalized:
+            if "from users where email = %s" in normalized and "password = %s" not in normalized:
                 email = params[0]
                 user = self.db.users_by_email.get(email)
-                return None if not user else {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+                return None if not user else {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
 
             if "select id from users where phone = %s" in normalized:
                 phone = params[0]
@@ -259,11 +280,11 @@ class BackendSmokeTests(unittest.TestCase):
                         return {"id": user["id"]}
                 return None
 
-            if "select id, username, email, avatar_url from users where phone = %s" in normalized:
+            if "from users where phone = %s" in normalized:
                 phone = params[0]
                 for user in self.db.users_by_email.values():
                     if user.get("phone") == phone:
-                        return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+                        return {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
                 return None
 
             if "insert into users" in normalized and "returning id, username, email" in normalized:
@@ -276,6 +297,9 @@ class BackendSmokeTests(unittest.TestCase):
                     "phone": None,
                     "password": password,
                     "avatar_url": None,
+                    "gender": None,
+                    "birthday": None,
+                    "address": None,
                 }
                 self.db.users_by_email[email] = user
                 return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
@@ -296,12 +320,16 @@ class BackendSmokeTests(unittest.TestCase):
                     for key in ("id", "target", "type", "code", "expires_at", "used", "created_at")
                 }
 
-            if "select id, username, email, avatar_url from users where id = %s" in normalized:
+            if "from users where id = %s" in normalized:
                 user_id = params[0]
                 for user in self.db.users_by_email.values():
                     if user["id"] == user_id:
-                        return {key: user[key] for key in ("id", "username", "email", "avatar_url")}
+                        return {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
                 return None
+
+            if "from users order by id limit 1" in normalized:
+                user = min(self.db.users_by_email.values(), key=lambda entry: entry["id"], default=None)
+                return None if not user else {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
 
             if "select * from closet_items where id = %s and user_id = %s" in normalized:
                 item_id, user_id = params
@@ -594,6 +622,17 @@ class BackendSmokeTests(unittest.TestCase):
                         break
                 return
 
+            if "update users set username = %s, gender = %s, birthday = %s, address = %s where id = %s" in normalized:
+                username, gender, birthday, address, user_id = params
+                for user in self.db.users_by_email.values():
+                    if user["id"] == user_id:
+                        user["username"] = username
+                        user["gender"] = gender
+                        user["birthday"] = birthday
+                        user["address"] = address
+                        break
+                return
+
         def fake_uuid4():
             class FakeUUID:
                 def __init__(self, value):
@@ -704,6 +743,39 @@ class BackendSmokeTests(unittest.TestCase):
                     currency="RMB",
                     image="data:image/jpeg;base64,smoke",
                 )
+
+    def test_add_item_respects_membership_limits_with_dictionary_count_rows(self):
+        for plan, count, allowed in (
+            ("free", 0, True), ("free", 49, True), ("free", 50, False),
+            ("yearly", 299, True), ("yearly", 300, False),
+        ):
+            with self.subTest(plan=plan, count=count):
+                self.db = FakeDB()
+                user = self.db.users_by_email["maya@example.com"]
+                user["membership_type"] = plan
+                user["membership_expires_at"] = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=1) if plan == "yearly" else None
+                template = next(iter(self.db.items_by_id.values())).copy()
+                self.db.items_by_id = {
+                    f"existing-{index}": {**template, "id": f"existing-{index}", "user_id": user["id"]}
+                    for index in range(count)
+                }
+                # Other accounts' items must not consume this user's capacity.
+                self.db.items_by_id["other-user-item"] = {**template, "id": "other-user-item", "user_id": 999}
+                payload = backend_main.ItemCreate(
+                    name="服", category="Tops", color="Other", season="Spring/Summer",
+                    purchase_date="", price=0, currency="JPY", image="data:image/jpeg;base64,test",
+                )
+                if allowed:
+                    created = items_router_module.create_item(payload, "maya@example.com")
+                    refreshed = backend_main.get_bootstrap("maya@example.com")
+                    self.assertEqual(len(refreshed["items"]), count + 1)
+                    self.assertTrue(any(item["id"] == created["id"] for item in refreshed["items"]))
+                    self.assertEqual(created["image"], payload.image)
+                else:
+                    with self.assertRaises(backend_main.HTTPException) as error:
+                        items_router_module.create_item(payload, "maya@example.com")
+                    self.assertEqual(error.exception.status_code, 429)
+                    self.assertEqual(len(self.db.items_by_id), count + 1)
 
     def test_flow_b_edit_item_save_then_persists_after_reload(self):
         with self.subTest("happy path regression"):
@@ -822,11 +894,17 @@ class BackendSmokeTests(unittest.TestCase):
         with self.subTest("frontend protected route redirects"):
             routes_source = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "app" / "routes.tsx").read_text()
             self.assertIn('Navigate to="/login"', routes_source)
-            self.assertIn("if (!hasAuthToken())", routes_source)
+            self.assertIn("if (!hasAuthSession())", routes_source)
 
         with self.subTest("backend protected bootstrap is denied"):
             with self.assertRaises(backend_main.HTTPException) as error:
                 backend_main.get_bootstrap("unknown@example.com")
+            self.assertEqual(error.exception.status_code, 401)
+            self.assertEqual(error.exception.detail, "User not found")
+
+        with self.subTest("backend protected bootstrap rejects missing email"):
+            with self.assertRaises(backend_main.HTTPException) as error:
+                backend_main.get_bootstrap(None)
             self.assertEqual(error.exception.status_code, 401)
             self.assertEqual(error.exception.detail, "User not found")
 
@@ -894,6 +972,27 @@ class BackendSmokeTests(unittest.TestCase):
 
             self.assertIsNone(payload_after_clear["profile"]["avatarUrl"])
 
+    def test_profile_details_are_saved_and_returned_in_bootstrap(self):
+        updated = backend_main.update_profile_details(
+            backend_main.ProfileDetailsUpdate(
+                username="Maya Lane",
+                gender="Female",
+                birthday="1998-08-06",
+                address="Tokyo",
+            ),
+            "maya@example.com",
+        )
+        payload = backend_main.get_bootstrap("maya@example.com")
+
+        self.assertEqual(updated["username"], "Maya Lane")
+        self.assertEqual(updated["gender"], "Female")
+        self.assertEqual(updated["birthday"], "1998-08-06")
+        self.assertEqual(updated["address"], "Tokyo")
+        self.assertEqual(payload["profile"]["username"], "Maya Lane")
+        self.assertEqual(payload["profile"]["gender"], "Female")
+        self.assertEqual(payload["profile"]["birthday"], "1998-08-06")
+        self.assertEqual(payload["profile"]["address"], "Tokyo")
+
     def test_parse_cors_allow_origins_defaults_to_wildcard(self):
         self.assertEqual(backend_main.parse_cors_allow_origins(None), ["*"])
         self.assertEqual(backend_main.parse_cors_allow_origins(""), ["*"])
@@ -909,7 +1008,7 @@ class BackendSmokeTests(unittest.TestCase):
             send_response = auth_router_module.send_register_code(
                 auth_router_module.SendRegisterCodePayload(type="email", email="newuser@example.com")
             )
-            self.assertEqual(send_response, {"ok": True, "expiresIn": 300})
+            self.assertEqual(send_response, {"ok": True, "expiresIn": 300, "delivery": "log"})
             self.assertEqual(self.db.verification_codes[-1]["code"], "123456")
 
             result = auth_router_module.register_with_code(
@@ -934,7 +1033,7 @@ class BackendSmokeTests(unittest.TestCase):
             send_response = auth_router_module.send_register_code(
                 auth_router_module.SendRegisterCodePayload(type="phone", phone="+81 90-1234-5678")
             )
-            self.assertEqual(send_response, {"ok": True, "expiresIn": 300})
+            self.assertEqual(send_response, {"ok": True, "expiresIn": 300, "delivery": "mock"})
 
             result = auth_router_module.register_with_code(
                 auth_router_module.RegisterWithCodePayload(
@@ -952,6 +1051,86 @@ class BackendSmokeTests(unittest.TestCase):
                 auth_router_module.AuthPayload(email=result["email"], password="phonepass")
             )
             self.assertEqual(login_result["email"], result["email"])
+
+    def test_fixed_mock_code_supports_email_and_phone_registration_then_login_without_delivery(self):
+        with patch.dict(os.environ, {"AUTH_MOCK_VERIFICATION_CODE": "246810"}), patch.object(
+            auth_service, "send_verification_email"
+        ) as send_email, patch.object(auth_service, "smtp_email_enabled", return_value=True):
+            for channel, target in (("email", "fixed@example.com"), ("phone", "+819011112222")):
+                with self.subTest(channel=channel):
+                    fields = {channel: target}
+                    response = auth_router_module.send_register_code(
+                        auth_router_module.SendRegisterCodePayload(type=channel, **fields)
+                    )
+                    self.assertEqual(response, {
+                        "ok": True, "expiresIn": 300, "delivery": "mock", "mockCode": "246810"
+                    })
+                    registered = auth_router_module.register_with_code(
+                        auth_router_module.RegisterWithCodePayload(
+                            type=channel, code="246810", password="test-password", **fields
+                        )
+                    )
+                    login_code = auth_router_module.send_login_code(
+                        auth_router_module.SendRegisterCodePayload(type=channel, **fields)
+                    )
+                    self.assertEqual(login_code["mockCode"], "246810")
+                    logged_in = auth_router_module.login_with_code(
+                        auth_router_module.LoginWithCodePayload(type=channel, code="246810", **fields)
+                    )
+                    self.assertEqual(logged_in["id"], registered["id"])
+                    self.assertIn("token", logged_in)
+            send_email.assert_not_called()
+
+    def test_fixed_mock_code_keeps_target_expiration_and_single_use_checks(self):
+        with patch.dict(os.environ, {"AUTH_MOCK_VERIFICATION_CODE": "246810"}):
+            payload = auth_router_module.LoginWithCodePayload(
+                type="email", email="maya@example.com", code="246810"
+            )
+            with self.assertRaises(backend_main.HTTPException):
+                auth_router_module.login_with_code(payload)
+            auth_router_module.send_login_code(
+                auth_router_module.SendRegisterCodePayload(type="email", email="maya@example.com")
+            )
+            for email, code in (("maya@example.com", "000000"), ("other@example.com", "246810")):
+                with self.subTest(email=email, code=code), self.assertRaises(backend_main.HTTPException):
+                    auth_router_module.login_with_code(
+                        auth_router_module.LoginWithCodePayload(type="email", email=email, code=code)
+                    )
+            self.db.verification_codes[-1]["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+            with self.assertRaises(backend_main.HTTPException) as expired:
+                auth_router_module.login_with_code(payload)
+            self.assertEqual(expired.exception.detail, "Verification code expired")
+            auth_router_module.send_login_code(
+                auth_router_module.SendRegisterCodePayload(type="email", email="maya@example.com")
+            )
+            auth_router_module.login_with_code(payload)
+            with self.assertRaises(backend_main.HTTPException):
+                auth_router_module.login_with_code(payload)
+
+    def test_fixed_mock_code_is_disabled_by_default_and_does_not_override_smtp(self):
+        with patch.dict(os.environ, {"AUTH_MOCK_VERIFICATION_CODE": ""}), patch.object(
+            auth_service, "randbelow", return_value=654321
+        ), patch.object(auth_service, "smtp_email_enabled", return_value=True), patch.object(
+            auth_service, "send_verification_email"
+        ) as send_email:
+            response = auth_router_module.send_login_code(
+                auth_router_module.SendRegisterCodePayload(type="email", email="maya@example.com")
+            )
+            self.assertEqual(response, {"ok": True, "expiresIn": 300, "delivery": "smtp"})
+            send_email.assert_called_once_with("maya@example.com", "654321", "login")
+            with self.assertRaises(backend_main.HTTPException):
+                auth_router_module.login_with_code(
+                    auth_router_module.LoginWithCodePayload(type="email", email="maya@example.com", code="123456")
+                )
+
+    def test_fixed_mock_code_rejects_invalid_configuration_before_issuing_code(self):
+        for value in ("12345", "1234567", "abcdef", "１２３４５６"):
+            with self.subTest(value=value), patch.dict(os.environ, {"AUTH_MOCK_VERIFICATION_CODE": value}):
+                with self.assertRaisesRegex(RuntimeError, "six ASCII digits"):
+                    auth_router_module.send_login_code(
+                        auth_router_module.SendRegisterCodePayload(type="email", email="maya@example.com")
+                    )
+        self.assertEqual(self.db.verification_codes, [])
 
     def test_register_with_code_rejects_expired_verification_code(self):
         self.db.verification_codes.append(
@@ -979,12 +1158,141 @@ class BackendSmokeTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 400)
         self.assertEqual(error.exception.detail, "Verification code expired")
 
+    def test_send_register_code_uses_smtp_when_configured(self):
+        sent_messages: list[dict[str, str]] = []
+        timeouts: list[int] = []
+
+        class FakeSMTP:
+            def __init__(self, host, port, timeout):
+                self.host = host
+                self.port = port
+                self.timeout = timeout
+                timeouts.append(timeout)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def ehlo(self):
+                return None
+
+            def starttls(self):
+                return None
+
+            def login(self, username, password):
+                sent_messages.append({"username": username, "password": password})
+
+            def send_message(self, message):
+                sent_messages.append(
+                    {
+                        "to": message["To"],
+                        "from": message["From"],
+                        "subject": message["Subject"],
+                        "body": message.get_content(),
+                    }
+                )
+
+        with patch.dict(
+            os.environ,
+            {
+                "SMTP_HOST": "smtp.example.com",
+                "SMTP_PORT": "587",
+                "SMTP_USERNAME": "noreply@example.com",
+                "SMTP_PASSWORD": "secret",
+                "SMTP_FROM_EMAIL": "noreply@example.com",
+                "SMTP_FROM_NAME": "DigitalCloset",
+                "SMTP_TIMEOUT_SECONDS": "45",
+            },
+            clear=False,
+        ):
+            with patch.object(auth_service.smtplib, "SMTP", FakeSMTP):
+                result = auth_router_module.send_register_code(
+                    auth_router_module.SendRegisterCodePayload(type="email", email="newuser@example.com")
+                )
+
+        self.assertEqual(result, {"ok": True, "expiresIn": 300, "delivery": "smtp"})
+        self.assertEqual(self.db.verification_codes[-1]["code"], "123456")
+        self.assertEqual(timeouts, [45])
+        self.assertEqual(sent_messages[0], {"username": "noreply@example.com", "password": "secret"})
+        self.assertEqual(sent_messages[1]["to"], "newuser@example.com")
+        self.assertIn("123456", sent_messages[1]["body"])
+
+    def test_send_register_code_returns_error_when_smtp_send_fails(self):
+        class BrokenSMTP:
+            def __init__(self, host, port, timeout):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def ehlo(self):
+                return None
+
+            def starttls(self):
+                return None
+
+            def login(self, username, password):
+                return None
+
+            def send_message(self, message):
+                raise RuntimeError("smtp send failed")
+
+        with patch.dict(
+            os.environ,
+            {
+                "SMTP_HOST": "smtp.example.com",
+                "SMTP_PORT": "587",
+                "SMTP_USERNAME": "noreply@example.com",
+                "SMTP_PASSWORD": "secret",
+                "SMTP_FROM_EMAIL": "noreply@example.com",
+            },
+            clear=False,
+        ):
+            with patch.object(auth_service.smtplib, "SMTP", BrokenSMTP):
+                with self.assertRaises(backend_main.HTTPException) as error:
+                    auth_router_module.send_register_code(
+                        auth_router_module.SendRegisterCodePayload(type="email", email="newuser@example.com")
+                    )
+
+        self.assertEqual(error.exception.status_code, 502)
+        self.assertEqual(error.exception.detail, "Unable to send verification email")
+
+    def test_send_register_code_reports_smtp_connect_failures(self):
+        class BrokenSMTP:
+            def __init__(self, host, port, timeout):
+                raise TimeoutError("timed out")
+
+        with patch.dict(
+            os.environ,
+            {
+                "SMTP_HOST": "smtp.example.com",
+                "SMTP_PORT": "587",
+                "SMTP_USERNAME": "noreply@example.com",
+                "SMTP_PASSWORD": "secret",
+                "SMTP_FROM_EMAIL": "noreply@example.com",
+            },
+            clear=False,
+        ):
+            with patch.object(auth_service.smtplib, "SMTP", BrokenSMTP):
+                with self.assertRaises(backend_main.HTTPException) as error:
+                    auth_router_module.send_register_code(
+                        auth_router_module.SendRegisterCodePayload(type="email", email="newuser@example.com")
+                    )
+
+        self.assertEqual(error.exception.status_code, 502)
+        self.assertEqual(error.exception.detail, "Unable to send verification email")
+
     def test_login_verification_code_flow_supports_email_and_phone_without_changing_password_login(self):
         with self.subTest("email login with verification code"):
             send_response = auth_router_module.send_login_code(
                 auth_router_module.SendRegisterCodePayload(type="email", email="maya@example.com")
             )
-            self.assertEqual(send_response, {"ok": True, "expiresIn": 300})
+            self.assertEqual(send_response, {"ok": True, "expiresIn": 300, "delivery": "log"})
 
             result = auth_router_module.login_with_code(
                 auth_router_module.LoginWithCodePayload(
@@ -1003,7 +1311,7 @@ class BackendSmokeTests(unittest.TestCase):
             send_response = auth_router_module.send_login_code(
                 auth_router_module.SendRegisterCodePayload(type="phone", phone="+81 90-9998-8877")
             )
-            self.assertEqual(send_response, {"ok": True, "expiresIn": 300})
+            self.assertEqual(send_response, {"ok": True, "expiresIn": 300, "delivery": "mock"})
 
             result = auth_router_module.login_with_code(
                 auth_router_module.LoginWithCodePayload(

@@ -6,8 +6,10 @@ import react from '@vitejs/plugin-react'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, __dirname, "")
   const apiProxyTarget = env.VITE_API_PROXY_TARGET || "http://127.0.0.1:8000"
+  const deployBase = env.VITE_DEPLOY_BASE || "/DigtalCloset/"
 
   return {
+    base: deployBase,
     plugins: [
       // The React and Tailwind plugins are both required for Make, even if
       // Tailwind is not being actively used – do not remove them

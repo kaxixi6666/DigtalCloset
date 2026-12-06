@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 
+/** Renders the user chat thread and message composer. */
 export function ChatScreen() {
   const { t } = useI18n();
   const { messages, sendMessage } = useAppData();

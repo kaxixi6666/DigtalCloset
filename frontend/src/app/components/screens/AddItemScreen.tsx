@@ -7,6 +7,7 @@ import { ItemFormFields, type ItemFormState } from "../items/ItemFormFields";
 import { fileToCompressedDataUrl } from "../items/item-image";
 import { useI18n } from "../../i18n";
 
+/** Renders the add-item flow for single image upload and batch library upload. */
 export function AddItemScreen() {
   const navigate = useNavigate();
   const { language, t } = useI18n();
