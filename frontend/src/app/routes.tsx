@@ -6,6 +6,7 @@ import { RegisterScreen } from "./components/screens/RegisterScreen";
 import { hasAuthSession } from "./auth";
 import { AccountDataGate } from "./components/auth/AccountDataGate";
 import { EntryRedirect } from "./components/auth/EntryRedirect";
+import { ChunkLoadRecovery } from "./components/auth/ChunkLoadRecovery";
 
 const ClosetScreen = lazy(() => import("./components/screens/ClosetScreen").then((module) => ({ default: module.ClosetScreen })));
 const OutfitScreen = lazy(() => import("./components/screens/OutfitScreen").then((module) => ({ default: module.OutfitScreen })));
@@ -38,6 +39,7 @@ export const router = createBrowserRouter([
   },
   {
     Component: RequireAuth,
+    errorElement: <ChunkLoadRecovery />,
     children: [
       {
         path: "/",
