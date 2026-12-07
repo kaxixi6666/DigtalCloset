@@ -6,6 +6,8 @@ const navigateMock = vi.fn();
 const clearAuthSessionMock = vi.fn();
 const toastSuccessMock = vi.fn();
 const toastErrorMock = vi.fn();
+let profileUsername = "Maya Chen";
+let profileEmail = "maya@example.com";
 vi.mock("react-router", () => ({
   useNavigate: () => navigateMock,
 }));
@@ -35,8 +37,8 @@ vi.mock("../../app-data", () => ({
     ],
     profile: {
       id: 1,
-      username: "Maya Chen",
-      email: "maya@example.com",
+      username: profileUsername,
+      email: profileEmail,
       avatarUrl: null,
       totalItems: 2,
       listings: 1,
@@ -84,12 +86,26 @@ vi.mock("../../i18n", () => ({
 
 describe("ProfileScreen", () => {
   beforeEach(() => {
+    profileUsername = "Maya Chen";
+    profileEmail = "maya@example.com";
     Object.assign(navigator, {
       clipboard: {
         writeText: vi.fn().mockResolvedValue(undefined),
       },
       share: undefined,
     });
+  });
+
+  it("shows the welcome name until the phone account name is edited", () => {
+    profileUsername = "phone-817011111111";
+    profileEmail = "phone-817011111111@mock.local";
+    const { rerender } = render(<ProfileScreen />);
+    expect(screen.getByText("Hi, Closet")).toBeInTheDocument();
+    expect(screen.queryByText("phone-817011111111")).not.toBeInTheDocument();
+
+    profileUsername = "Aiko";
+    rerender(<ProfileScreen />);
+    expect(screen.getByText("Aiko")).toBeInTheDocument();
   });
 
   afterEach(() => {

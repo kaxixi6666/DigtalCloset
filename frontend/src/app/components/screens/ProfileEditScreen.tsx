@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 import { dataUrlToCompressedImage, fileToCompressedDataUrl } from "../items/item-image";
+import { displayProfileName, editableProfileName } from "./profile-name";
 
 /** Renders profile editing, avatar upload, and native photo selection controls. */
 export function ProfileEditScreen() {
@@ -16,7 +17,7 @@ export function ProfileEditScreen() {
   const { profile, updateProfile, updateProfileAvatar } = useAppData();
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const libraryInputRef = useRef<HTMLInputElement | null>(null);
-  const profileName = profile.username?.trim() || profile.email?.trim() || "Closet+";
+  const profileName = displayProfileName(profile.username, profile.email);
   const profileInitial = profileName.slice(0, 1).toUpperCase();
   const avatarImage = profile.avatarUrl ?? null;
   const [isSaving, setIsSaving] = useState(false);
@@ -29,12 +30,12 @@ export function ProfileEditScreen() {
 
   useEffect(() => {
     setProfileDraft({
-      username: profile.username ?? "",
+      username: editableProfileName(profile.username, profile.email),
       gender: profile.gender ?? "",
       birthday: profile.birthday ?? "",
       address: profile.address ?? "",
     });
-  }, [profile.username, profile.gender, profile.birthday, profile.address]);
+  }, [profile.username, profile.email, profile.gender, profile.birthday, profile.address]);
 
   async function persistAvatar(nextAvatar: string) {
     await updateProfileAvatar(nextAvatar);

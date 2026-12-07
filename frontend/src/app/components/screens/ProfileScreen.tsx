@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 import { clearAuthSession } from "../../auth";
+import { displayProfileName } from "./profile-name";
 
 type ProfileMenuItem = {
   key: string;
@@ -29,7 +30,7 @@ export function ProfileScreen() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const { profile } = useAppData();
-  const profileName = profile.username?.trim() || profile.email?.trim() || "Closet+";
+  const profileName = displayProfileName(profile.username, profile.email);
   const profileInitial = profileName.slice(0, 1).toUpperCase();
   const avatarImage = profile.avatarUrl ?? null;
   const stats = [
