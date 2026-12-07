@@ -6,11 +6,11 @@ This document defines the rules AI agents must follow when working on the Digita
 
 ## General Rules
 
-- Inspect relevant code and configurations before making changes.
-- Make minimal, focused changes and avoid unrelated modifications.
-- Follow existing project conventions and architecture.
-- Do not introduce unnecessary dependencies.
-- Obtain explicit user approval before performing destructive operations.
+- Inspect relevant code before making changes.
+- Make minimal, focused changes.
+- Follow existing architecture and conventions.
+- Avoid unnecessary dependencies.
+- Obtain explicit approval before destructive operations.
 
 ## Security
 
@@ -76,3 +76,16 @@ This document defines the rules AI agents must follow when working on the Digita
 - For security-related changes, test both authorized and unauthorized behavior, as applicable.
 - Check the final Git diff for unintended changes and accidental secret exposure.
 - Report failed or skipped checks. Never claim that unexecuted tests have passed.
+
+## Performance
+
+- Identify performance bottlenecks before optimizing.
+- Avoid unnecessary API requests and database queries.
+- Use pagination for large datasets.
+- Optimize image sizes and lazy-load non-critical images.
+- Avoid unnecessary component re-renders.
+- Minimize frontend bundle size and unnecessary dependencies.
+- Use appropriate database indexes and avoid N+1 queries.
+- Cache data where appropriate without compromising data privacy.
+- Measure performance before and after optimization.
+- Never sacrifice security or correctness for performance.
