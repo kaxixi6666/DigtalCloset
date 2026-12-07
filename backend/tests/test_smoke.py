@@ -1394,3 +1394,16 @@ class PerformanceRegressionTests(unittest.TestCase):
             with patch.object(profile_router_module, "fetch_one", return_value={"avatar_url": "data:image/svg+xml;base64,aGVsbG8="}):
                 with self.assertRaises(backend_main.HTTPException):
                     profile_router_module.get_profile_avatar(1, version, None)
+
+
+class AuthenticationTargetValidationTests(unittest.TestCase):
+    def test_japanese_mobile_numbers_and_email_addresses(self):
+        for phone, expected in (("07023254683", "+817023254683"), ("080-1234-5678", "+818012345678"), ("+81 90-1234-5678", "+819012345678"), ("0081-90-1234-5678", "+819012345678")):
+            self.assertEqual(auth_service.resolve_verification_target("phone", None, phone)[0], expected)
+        for phone in ("0702325468", "0312345678", "+8613812345678", "070/2325/4683"):
+            with self.subTest(phone=phone), self.assertRaises(backend_main.HTTPException):
+                auth_service.resolve_verification_target("phone", None, phone)
+        self.assertEqual(auth_service.resolve_verification_target("email", " User@example.co.jp ", None)[0], "user@example.co.jp")
+        for email in ("user", "user@", "user@example", "a b@example.com"):
+            with self.subTest(email=email), self.assertRaises(backend_main.HTTPException):
+                auth_service.resolve_verification_target("email", email, None)

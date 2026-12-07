@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { api } from "../../api";
+import { isValidEmail, normalizeJapaneseMobile } from "../../auth-validation";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 import { clearAuthSession, hasAuthSession, setAuthSession } from "../../auth";
@@ -70,6 +71,12 @@ export function LoginScreen() {
       return;
     }
 
+    if (codeTargetMode === "email" ? !isValidEmail(trimmedTarget) : !normalizeJapaneseMobile(trimmedTarget)) {
+      if (codeTargetMode === "email") setEmailError(t("auth.emailInvalid"));
+      else setPhoneError(t("auth.phoneInvalid"));
+      return;
+    }
+
     try {
       setIsSendingCode(true);
       setEmailError("");
@@ -106,6 +113,9 @@ export function LoginScreen() {
       if (!trimmedEmail) {
         setEmailError(t("emailRequired"));
         hasError = true;
+      } else if (!isValidEmail(trimmedEmail)) {
+        setEmailError(t("auth.emailInvalid"));
+        hasError = true;
       } else {
         setEmailError("");
       }
@@ -126,6 +136,10 @@ export function LoginScreen() {
         } else {
           setPhoneError(t("auth.phoneRequired"));
         }
+        hasError = true;
+      } else if (codeTargetMode === "email" ? !isValidEmail(trimmedTarget) : !normalizeJapaneseMobile(trimmedTarget)) {
+        if (codeTargetMode === "email") setEmailError(t("auth.emailInvalid"));
+        else setPhoneError(t("auth.phoneInvalid"));
         hasError = true;
       } else {
         setEmailError("");

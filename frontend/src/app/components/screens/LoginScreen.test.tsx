@@ -48,6 +48,16 @@ describe("LoginScreen", () => {
     vi.unstubAllGlobals();
   });
 
+  it("does not request a code for an invalid Japanese phone or email", async () => {
+    render(<I18nProvider><MemoryRouter initialEntries={["/login"]}><LoginScreen /></MemoryRouter></I18nProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Code Login" }));
+    fireEvent.click(screen.getByRole("button", { name: "Phone Login" }));
+    fireEvent.change(screen.getByLabelText("Phone"), { target: { value: "0312345678" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send Code" }));
+    expect(await screen.findByText("Enter a valid Japanese mobile number.")).toBeInTheDocument();
+    expect(sendLoginCodeMock).not.toHaveBeenCalled();
+  });
+
   it.each(["email", "phone"] as const)("logs in with an autofilled fixed mock code for %s", async (type) => {
     const target = type === "email" ? "maya@example.com" : "+819099988877";
     sendLoginCodeMock.mockResolvedValue({ ok: true, expiresIn: 300, delivery: "mock", mockCode: "123456" });

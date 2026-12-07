@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import smtplib
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -104,15 +105,14 @@ def send_verification_email(recipient: str, code: str, purpose: str) -> None:
 
 
 def normalize_phone(phone: str) -> str:
-    """Keep digits and one leading plus sign in a phone login value."""
-    normalized = "".join(character for character in phone if character.isdigit() or character == "+")
-    if normalized.startswith("+"):
-        normalized = f"+{''.join(character for character in normalized[1:] if character.isdigit())}"
-    else:
-        normalized = "".join(character for character in normalized if character.isdigit())
-    if not normalized:
-        raise HTTPException(status_code=400, detail="Phone is required")
-    return normalized
+    """Accept Japanese mobile numbers in domestic or international notation."""
+    compact = re.sub(r"[\s()\-]", "", phone.strip())
+    if not re.fullmatch(r"(?:0[789]0[0-9]{8}|(?:\+81|0081)[789]0[0-9]{8})", compact):
+        raise HTTPException(status_code=400, detail="Invalid Japanese mobile phone number")
+    # Canonicalize domestic and international notation to the same account key.
+    if compact.startswith(("070", "080", "090")):
+        return f"+81{compact[1:]}"
+    return f"+81{compact[4:]}" if compact.startswith("0081") else compact
 
 
 def build_phone_login_email(phone: str) -> str:
@@ -131,6 +131,8 @@ def resolve_verification_target(
         if not email or not email.strip():
             raise HTTPException(status_code=400, detail="Email is required")
         normalized_email = email.strip().lower()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", normalized_email):
+            raise HTTPException(status_code=400, detail="Invalid email address")
         return normalized_email, normalized_email, None
 
     if verification_type == "phone":

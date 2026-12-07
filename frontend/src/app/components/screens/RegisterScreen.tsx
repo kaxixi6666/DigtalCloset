@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { api } from "../../api";
+import { isValidEmail, normalizeJapaneseMobile } from "../../auth-validation";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 import { clearAuthSession, hasAuthSession, setAuthSession } from "../../auth";
@@ -65,6 +66,11 @@ export function RegisterScreen() {
       return;
     }
 
+    if (registerMode === "email" ? !isValidEmail(trimmedTarget) : !normalizeJapaneseMobile(trimmedTarget)) {
+      setTargetError(t(registerMode === "email" ? "auth.emailInvalid" : "auth.phoneInvalid"));
+      return;
+    }
+
     try {
       setIsSendingCode(true);
       setTargetError("");
@@ -103,6 +109,9 @@ export function RegisterScreen() {
 
     if (!trimmedTarget) {
       setTargetError(registerMode === "email" ? t("emailRequired") : t("auth.phoneRequired"));
+      hasError = true;
+    } else if (registerMode === "email" ? !isValidEmail(trimmedTarget) : !normalizeJapaneseMobile(trimmedTarget)) {
+      setTargetError(t(registerMode === "email" ? "auth.emailInvalid" : "auth.phoneInvalid"));
       hasError = true;
     } else {
       setTargetError("");
