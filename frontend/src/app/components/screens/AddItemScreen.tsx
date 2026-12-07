@@ -11,7 +11,7 @@ import { useI18n } from "../../i18n";
 export function AddItemScreen() {
   const navigate = useNavigate();
   const { language, t } = useI18n();
-  const { createItem, reloadBootstrap } = useAppData();
+  const { createItem } = useAppData();
   const [formState, setFormState] = useState<ItemFormState>(() => ({
     name: "",
     category: "",
@@ -56,7 +56,6 @@ export function AddItemScreen() {
         createdCount += 1;
       }
 
-      await reloadBootstrap();
       toast.success(t("batchUploadSuccess", { count: createdCount }));
       navigate("/closet", { replace: true });
     } catch (error) {
@@ -107,7 +106,6 @@ export function AddItemScreen() {
                 currency: formState.currency,
                 image: formState.previewImage,
               });
-              await reloadBootstrap();
               toast.success(t("itemSaveSuccess"));
               navigate("/closet", { replace: true });
             } catch (error) {

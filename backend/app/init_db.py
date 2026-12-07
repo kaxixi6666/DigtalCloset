@@ -176,6 +176,16 @@ def init_db() -> None:
             "CREATE UNIQUE INDEX IF NOT EXISTS users_phone_unique_idx ON users (phone) WHERE phone IS NOT NULL",
         )
 
+        # Cover the user-scoped bootstrap reads and ordered outfit members.
+        for statement in (
+            "CREATE INDEX IF NOT EXISTS closet_items_user_created_idx ON closet_items (user_id, created_at DESC)",
+            "CREATE INDEX IF NOT EXISTS outfits_user_created_idx ON outfits (user_id, created_at DESC)",
+            "CREATE INDEX IF NOT EXISTS outfit_items_outfit_id_idx ON outfit_items (outfit_id, id)",
+            "CREATE INDEX IF NOT EXISTS chat_messages_user_id_idx ON chat_messages (user_id, id)",
+            "CREATE INDEX IF NOT EXISTS marketplace_listings_created_idx ON marketplace_listings (created_at DESC)",
+        ):
+            execute(connection, statement)
+
         if scalar(connection, "SELECT COUNT(*) FROM settings") == 0:
             execute(
                 connection,

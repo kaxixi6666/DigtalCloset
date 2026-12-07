@@ -1,22 +1,24 @@
+import { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate, Outlet } from "react-router";
 import { Root } from "./components/Root";
-import { ClosetScreen } from "./components/screens/ClosetScreen";
-import { OutfitScreen } from "./components/screens/OutfitScreen";
-import { MarketplaceScreen } from "./components/screens/MarketplaceScreen";
-import { FavoritesScreen } from "./components/screens/FavoritesScreen";
-import { ProfileScreen } from "./components/screens/ProfileScreen";
-import { ItemDetailScreen } from "./components/screens/ItemDetailScreen";
-import { AddItemScreen } from "./components/screens/AddItemScreen";
-import { ChatScreen } from "./components/screens/ChatScreen";
-import { SettingsScreen } from "./components/screens/SettingsScreen";
-import { PremiumScreen } from "./components/screens/PremiumScreen";
 import { LoginScreen } from "./components/screens/LoginScreen";
 import { RegisterScreen } from "./components/screens/RegisterScreen";
-import { MarketplaceDetailScreen } from "./components/screens/MarketplaceDetailScreen";
-import { ProfileEditScreen } from "./components/screens/ProfileEditScreen";
 import { hasAuthSession } from "./auth";
 import { AccountDataGate } from "./components/auth/AccountDataGate";
 import { EntryRedirect } from "./components/auth/EntryRedirect";
+
+const ClosetScreen = lazy(() => import("./components/screens/ClosetScreen").then((module) => ({ default: module.ClosetScreen })));
+const OutfitScreen = lazy(() => import("./components/screens/OutfitScreen").then((module) => ({ default: module.OutfitScreen })));
+const MarketplaceScreen = lazy(() => import("./components/screens/MarketplaceScreen").then((module) => ({ default: module.MarketplaceScreen })));
+const FavoritesScreen = lazy(() => import("./components/screens/FavoritesScreen").then((module) => ({ default: module.FavoritesScreen })));
+const ProfileScreen = lazy(() => import("./components/screens/ProfileScreen").then((module) => ({ default: module.ProfileScreen })));
+const ItemDetailScreen = lazy(() => import("./components/screens/ItemDetailScreen").then((module) => ({ default: module.ItemDetailScreen })));
+const AddItemScreen = lazy(() => import("./components/screens/AddItemScreen").then((module) => ({ default: module.AddItemScreen })));
+const ChatScreen = lazy(() => import("./components/screens/ChatScreen").then((module) => ({ default: module.ChatScreen })));
+const SettingsScreen = lazy(() => import("./components/screens/SettingsScreen").then((module) => ({ default: module.SettingsScreen })));
+const PremiumScreen = lazy(() => import("./components/screens/PremiumScreen").then((module) => ({ default: module.PremiumScreen })));
+const MarketplaceDetailScreen = lazy(() => import("./components/screens/MarketplaceDetailScreen").then((module) => ({ default: module.MarketplaceDetailScreen })));
+const ProfileEditScreen = lazy(() => import("./components/screens/ProfileEditScreen").then((module) => ({ default: module.ProfileEditScreen })));
 
 const viteBaseUrl = import.meta.env.BASE_URL;
 const routerBasename = viteBaseUrl.startsWith(".") ? "/" : viteBaseUrl;
@@ -26,7 +28,7 @@ function RequireAuth() {
   if (!hasAuthSession()) {
     return <Navigate to="/login" replace />;
   }
-  return <AccountDataGate><Outlet /></AccountDataGate>;
+  return <AccountDataGate><Suspense fallback={null}><Outlet /></Suspense></AccountDataGate>;
 }
 
 export const router = createBrowserRouter([

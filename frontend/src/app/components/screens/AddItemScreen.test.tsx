@@ -4,7 +4,6 @@ import { AddItemScreen } from "./AddItemScreen";
 
 const navigateMock = vi.fn();
 const createItemMock = vi.fn();
-const reloadBootstrapMock = vi.fn();
 const toastSuccessMock = vi.fn();
 const toastErrorMock = vi.fn();
 
@@ -22,7 +21,6 @@ vi.mock("sonner", () => ({
 vi.mock("../../app-data", () => ({
   useAppData: () => ({
     createItem: createItemMock,
-    reloadBootstrap: reloadBootstrapMock,
   }),
 }));
 
@@ -57,7 +55,6 @@ vi.mock("../items/item-image", () => ({
 describe("AddItemScreen", () => {
   it("creates one item per selected image during batch upload", async () => {
     createItemMock.mockResolvedValue({});
-    reloadBootstrapMock.mockResolvedValue({});
 
     render(<AddItemScreen />);
 
@@ -81,7 +78,6 @@ describe("AddItemScreen", () => {
         image: "data:second.jpg",
       }),
     );
-    expect(reloadBootstrapMock).toHaveBeenCalledTimes(1);
     expect(toastSuccessMock).toHaveBeenCalledWith("batchUploadSuccess:2");
     expect(navigateMock).toHaveBeenCalledWith("/closet", { replace: true });
   });
