@@ -1,6 +1,6 @@
 ---
 name: digitalcloset-testing
-description: Use for DigitalCloset testing work: reproducing bugs, designing focused regression tests, running targeted Vitest or pytest checks, validating React/Vite frontend behavior, FastAPI backend behavior, API contracts, auth, clothing item flows, wardrobe management, asset value and usage tracking, multilingual UI, protected routes, Android/Capacitor-impacting changes, and regression checks after fixes. Prefer this over generic coding guidance whenever the task is about test evidence, verification, or reducing false confidence in DigitalCloset.
+description: "Use for DigitalCloset testing work: reproducing bugs, designing focused regression tests, running targeted Vitest or pytest checks, validating React/Vite frontend behavior, FastAPI backend behavior, API contracts, auth, clothing item flows, wardrobe management, asset value and usage tracking, multilingual UI, protected routes, Android/Capacitor-impacting changes, and regression checks after fixes. Prefer this over generic coding guidance whenever the task is about test evidence, verification, or reducing false confidence in DigitalCloset."
 ---
 
 # DigitalCloset Testing
