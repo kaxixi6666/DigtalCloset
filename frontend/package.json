@@ -12,7 +12,8 @@
     "dev": "vite",
     "lint": "eslint src eslint.config.js vitest.config.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "postbuild": "node scripts/create-spa-entries.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.3.0",

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
 import { api } from "../../api";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
@@ -12,7 +12,6 @@ export function LoginScreen() {
   type CodeTargetMode = "email" | "phone";
 
   const navigate = useNavigate();
-  const location = useLocation();
   const { t } = useI18n();
   const { reloadBootstrap } = useAppData();
   const [email, setEmail] = useState("");
@@ -31,10 +30,7 @@ export function LoginScreen() {
   const [isSendingCode, setIsSendingCode] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const redirectTarget =
-    typeof location.state?.from === "string" && location.state.from.length > 0
-      ? location.state.from
-      : "/profile";
+  const redirectTarget = "/profile";
 
   useEffect(() => {
     // The resend timer only runs while a code cooldown is active.

@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, Outlet, useLocation } from "react-router";
+import { createBrowserRouter, Navigate, Outlet } from "react-router";
 import { Root } from "./components/Root";
 import { ClosetScreen } from "./components/screens/ClosetScreen";
 import { OutfitScreen } from "./components/screens/OutfitScreen";
@@ -16,32 +16,23 @@ import { MarketplaceDetailScreen } from "./components/screens/MarketplaceDetailS
 import { ProfileEditScreen } from "./components/screens/ProfileEditScreen";
 import { hasAuthSession } from "./auth";
 import { AccountDataGate } from "./components/auth/AccountDataGate";
+import { EntryRedirect } from "./components/auth/EntryRedirect";
 
 const viteBaseUrl = import.meta.env.BASE_URL;
 const routerBasename = viteBaseUrl.startsWith(".") ? "/" : viteBaseUrl;
 
-/** Redirects the index route to the signed-in profile or login screen. */
-function AuthRedirect() {
-  return <Navigate to={hasAuthSession() ? "/profile" : "/login"} replace />;
-}
-
-/** Protects app routes and preserves the attempted URL for login redirects. */
+/** Protects app routes; every completed login starts at the profile. */
 function RequireAuth() {
-  const location = useLocation();
-
   if (!hasAuthSession()) {
-    // Preserve the full attempted location so login can return to the same route.
-    const from = `${location.pathname}${location.search}${location.hash}`;
-    return <Navigate to="/login" replace state={{ from }} />;
+    return <Navigate to="/login" replace />;
   }
-
   return <AccountDataGate><Outlet /></AccountDataGate>;
 }
 
 export const router = createBrowserRouter([
   {
     path: "/",
-    Component: AuthRedirect,
+    Component: EntryRedirect,
   },
   {
     Component: RequireAuth,

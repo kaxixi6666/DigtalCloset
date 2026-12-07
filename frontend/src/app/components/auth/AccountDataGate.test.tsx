@@ -7,6 +7,7 @@ import { I18nProvider } from "../../i18n";
 import type { BootstrapResponse } from "../../types";
 import { LoginScreen } from "../screens/LoginScreen";
 import { AccountDataGate } from "./AccountDataGate";
+import { EntryRedirect } from "./EntryRedirect";
 
 const bootstrap = vi.fn();
 const login = vi.fn();
@@ -32,6 +33,7 @@ function Profile() {
 function renderApp(path: string) {
   return render(
     <I18nProvider><AppDataProvider><MemoryRouter initialEntries={[path]}><Routes>
+      <Route path="/" element={<EntryRedirect />} />
       <Route path="/login" element={<LoginScreen />} />
       <Route path="/profile" element={<AccountDataGate><Profile /></AccountDataGate>} />
     </Routes></MemoryRouter></AppDataProvider></I18nProvider>,
@@ -52,6 +54,20 @@ describe("account data loading", () => {
     login.mockResolvedValue({ id: 2, username: "My Account", email: "me@example.com", token: "test-token" });
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  it("shows login on a first visit without a saved session", async () => {
+    renderApp("/");
+    expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+    expect(bootstrap).not.toHaveBeenCalled();
+  });
+
+  it.each(["/", "/login", "/login/"])("opens the current profile on a return visit to %s", async (path) => {
+    setAuthSession("test-token", "me@example.com");
+    bootstrap.mockResolvedValue(account);
+    renderApp(path);
+    expect(await screen.findByRole("heading", { name: "My Account" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+  });
 
   it("waits for the signed-in account before leaving password login", async () => {
     const pending = deferred();
