@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from hashlib import md5
 from typing import Any
 from uuid import uuid4
 
@@ -140,7 +141,10 @@ def update_item(connection: Connection[Any], user_id: int, item_id: str, payload
     if payload.wear_count is not None and payload.wear_count < 0:
         raise HTTPException(status_code=400, detail="Wear count must be zero or greater")
 
-    next_image = payload.image or current["image"]
+    image_reference = f"/api/items/{item_id}/image/{md5(current['image'].encode()).hexdigest()}"
+    if payload.image and payload.image.startswith("/api/items/") and payload.image != image_reference:
+        raise HTTPException(status_code=400, detail="Invalid item image reference")
+    next_image = current["image"] if payload.image == image_reference else (payload.image or current["image"])
     next_wear_count = payload.wear_count if payload.wear_count is not None else current["wear_count"]
     execute(
         connection,

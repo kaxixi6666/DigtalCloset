@@ -70,6 +70,9 @@ if importlib.util.find_spec("fastapi") is None:
         def on_event(self, *_args, **_kwargs):
             return lambda function: function
 
+        def middleware(self, *_args, **_kwargs):
+            return lambda function: function
+
         def get(self, *_args, **_kwargs):
             return lambda function: function
 
@@ -89,6 +92,7 @@ if importlib.util.find_spec("fastapi") is None:
     fake_fastapi.FastAPI = FakeFastAPI
     fake_fastapi.APIRouter = FakeAPIRouter
     fake_fastapi.Header = lambda default=None: default
+    fake_fastapi.Query = lambda default=None, **_kwargs: default
     fake_fastapi.HTTPException = FakeHTTPException
     sys.modules.setdefault("fastapi", fake_fastapi)
 
@@ -98,6 +102,18 @@ if importlib.util.find_spec("fastapi") is None:
     fake_fastapi_cors = types.ModuleType("fastapi.middleware.cors")
     fake_fastapi_cors.CORSMiddleware = object
     sys.modules.setdefault("fastapi.middleware.cors", fake_fastapi_cors)
+
+    fake_starlette = types.ModuleType("starlette")
+    fake_starlette_responses = types.ModuleType("starlette.responses")
+    class FakeResponse:
+        def __init__(self, content=None, media_type=None, headers=None, status_code=200):
+            self.body = content if content is not None else b""
+            self.media_type = media_type
+            self.headers = {key.lower(): value for key, value in (headers or {}).items()}
+            self.status_code = status_code
+    fake_starlette_responses.Response = FakeResponse
+    sys.modules.setdefault("starlette", fake_starlette)
+    sys.modules.setdefault("starlette.responses", fake_starlette_responses)
 
 BACKEND_MAIN_PATH = Path(__file__).resolve().parents[1] / "main.py"
 spec = importlib.util.spec_from_file_location("backend_main", BACKEND_MAIN_PATH)
@@ -1407,3 +1423,94 @@ class AuthenticationTargetValidationTests(unittest.TestCase):
         for email in ("user", "user@", "user@example", "a b@example.com"):
             with self.subTest(email=email), self.assertRaises(backend_main.HTTPException):
                 auth_service.resolve_verification_target("email", email, None)
+
+
+class LightweightDataTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Pillow not installed")
+    def test_thumbnail_is_resized_and_original_route_keeps_full_resolution(self):
+        from io import BytesIO
+        from PIL import Image
+        from app.services import image_service
+        original = BytesIO()
+        Image.new("RGB", (1200, 800), "red").save(original, format="JPEG")
+        value = "data:image/jpeg;base64," + __import__("base64").b64encode(original.getvalue()).decode()
+        with patch.object(image_service, "fetch_one", return_value={"image": value}):
+            thumbnail = image_service.stored_image(object(), "closet", "item1", "a" * 32, 4, True)
+            full = image_service.stored_image(object(), "closet", "item1", "a" * 32, 4, False)
+        with Image.open(BytesIO(thumbnail.body)) as resized:
+            self.assertLessEqual(max(resized.size), 320)
+        self.assertEqual(full.body, original.getvalue())
+
+    def test_private_data_responses_disable_http_caching(self):
+        import asyncio
+        request = types.SimpleNamespace(url=types.SimpleNamespace(path="/api/data/summary"))
+        response = types.SimpleNamespace(headers={})
+        async def next_handler(_request):
+            return response
+        result = asyncio.run(backend_main.prevent_private_data_caching(request, next_handler))
+        self.assertEqual(result.headers["Cache-Control"], "private, no-store")
+
+    def test_new_data_route_requires_account(self):
+        from app.routers import data as data_router
+        @contextmanager
+        def fake_db():
+            yield object()
+        with patch.object(data_router, "get_db", fake_db), \
+             patch.object(data_router, "require_user", side_effect=backend_main.HTTPException(status_code=401, detail="User not found")):
+            with self.assertRaises(backend_main.HTTPException) as error:
+                data_router.summary("other@example.com")
+        self.assertEqual(error.exception.status_code, 401)
+
+    def test_summary_does_not_read_list_rows_or_images(self):
+        from app.services import bootstrap_service
+        user = {"id": 4, "username": "Demo", "email": "demo@example.com", "avatar_url": None}
+        counts = {"total_items": 8, "listings": 2, "favorites": 3, "language": "ja"}
+        with patch.object(bootstrap_service, "fetch_one", return_value=counts) as fetch_one_mock, \
+             patch.object(bootstrap_service, "fetch_all") as fetch_all_mock:
+            result = bootstrap_service.fetch_profile_summary(object(), user)
+        self.assertEqual(result["items"], [])
+        self.assertEqual(result["profile"]["totalItems"], 8)
+        self.assertEqual(result["settings"]["language"], "ja")
+        fetch_all_mock.assert_not_called()
+        self.assertEqual(fetch_one_mock.call_count, 1)
+        self.assertNotIn("image", fetch_one_mock.call_args.args[1].lower())
+
+    def test_closet_page_is_scoped_bounded_and_references_image(self):
+        from app.services import bootstrap_service
+        row = {"id": "item1", "name": "Coat", "category": "Outerwear", "color": "Black", "brand": None,
+               "image": "/api/items/item1/image/" + "a" * 32, "price": 10, "currency": "JPY", "is_favorite": False,
+               "season": "Winter", "purchase_date": "", "wear_count": 0, "score": None}
+        with patch.object(bootstrap_service, "fetch_all", return_value=[row]) as fetch_all_mock:
+            result = bootstrap_service.fetch_closet_page(object(), 4, 1, 0)
+        self.assertEqual(result["items"][0]["image"], row["image"])
+        self.assertFalse(result["hasMore"])
+        self.assertEqual(fetch_all_mock.call_args.args[2], (4, 2, 0))
+        self.assertIn("user_id = %s", fetch_all_mock.call_args.args[1])
+
+    def test_private_image_lookup_checks_owner(self):
+        from app.services import image_service
+        with patch.object(image_service, "fetch_one", return_value=None) as fetch_one_mock:
+            with self.assertRaises(backend_main.HTTPException):
+                image_service.stored_image(object(), "closet", "item1", "a" * 32, 4)
+        self.assertEqual(fetch_one_mock.call_args.args[2], ("item1", 4, "a" * 32))
+        self.assertIn("user_id = %s", fetch_one_mock.call_args.args[1])
+
+    def test_private_image_response_is_not_shared_cached(self):
+        from app.services import image_service
+        with patch.object(image_service, "fetch_one", return_value={"image": "data:image/jpeg;base64,YWJj"}):
+            response = image_service.stored_image(object(), "closet", "item1", "a" * 32, 4)
+        self.assertEqual(response.body, b"abc")
+        self.assertEqual(response.headers["cache-control"], "private, no-store")
+
+    def test_editing_item_metadata_keeps_the_original_image_behind_its_reference(self):
+        from hashlib import md5
+        image = "data:image/jpeg;base64,YWJj"
+        current = {"id": "item1", "name": "Coat", "category": "Outerwear", "color": "Black", "brand": None,
+                   "image": image, "price": 10, "currency": "JPY", "is_favorite": False,
+                   "season": "Winter", "purchase_date": "", "wear_count": 0, "score": None}
+        reference = f"/api/items/item1/image/{md5(image.encode()).hexdigest()}"
+        payload = types.SimpleNamespace(name="Jacket", category="Outerwear", color="Black", image=reference,
+                                        price=10, currency="JPY", season="Winter", purchase_date="", wear_count=0)
+        with patch.object(item_service, "fetch_one", return_value=current), patch.object(item_service, "execute") as execute_mock:
+            item_service.update_item(object(), 4, "item1", payload)
+        self.assertEqual(execute_mock.call_args_list[0].args[2][3], image)

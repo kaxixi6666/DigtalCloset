@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from app.db import close_pool, execute, fetch_one, get_db
 from app.init_db import init_db
+from app.routers.data import router as data_router
 from app.routers.auth import AuthPayload, login, register, router as auth_router
 from app.routers.chat import MessageCreate, create_message, router as chat_router
 from app.routers.items import (
@@ -63,6 +64,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(auth_router)
+app.include_router(data_router)
 app.include_router(items_router)
 app.include_router(marketplace_router)
 app.include_router(settings_router)
@@ -70,6 +72,14 @@ app.include_router(profile_router)
 app.include_router(outfits_router)
 app.include_router(chat_router)
 app.include_router(membership_router)
+
+
+@app.middleware("http")
+async def prevent_private_data_caching(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/data/"):
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @app.on_event("startup")

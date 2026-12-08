@@ -2,14 +2,23 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Header, Query
 from pydantic import BaseModel
+from starlette.responses import Response
 
 from app.db import get_db
 from app.services import auth_service, item_service
+from app.services.image_service import stored_image
 
 
 router = APIRouter()
+
+
+@router.get("/api/items/{item_id}/image/{version}")
+def get_item_image(item_id: str, version: str, thumbnail: bool = Query(default=False), x_closet_user_email: str | None = Header(default=None)) -> Response:
+    with get_db() as connection:
+        user = auth_service.require_user(connection, x_closet_user_email)
+        return stored_image(connection, "closet", item_id, version, user["id"], thumbnail)
 
 
 class ItemCreate(BaseModel):

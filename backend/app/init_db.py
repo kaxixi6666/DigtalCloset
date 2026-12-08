@@ -179,10 +179,13 @@ def init_db() -> None:
         # Cover the user-scoped bootstrap reads and ordered outfit members.
         for statement in (
             "CREATE INDEX IF NOT EXISTS closet_items_user_created_idx ON closet_items (user_id, created_at DESC)",
+            "CREATE INDEX IF NOT EXISTS closet_items_user_page_idx ON closet_items (user_id, created_at DESC, id DESC)",
             "CREATE INDEX IF NOT EXISTS outfits_user_created_idx ON outfits (user_id, created_at DESC)",
             "CREATE INDEX IF NOT EXISTS outfit_items_outfit_id_idx ON outfit_items (outfit_id, id)",
             "CREATE INDEX IF NOT EXISTS chat_messages_user_id_idx ON chat_messages (user_id, id)",
             "CREATE INDEX IF NOT EXISTS marketplace_listings_created_idx ON marketplace_listings (created_at DESC)",
+            "CREATE INDEX IF NOT EXISTS marketplace_listings_user_idx ON marketplace_listings (user_id)",
+            "CREATE INDEX IF NOT EXISTS marketplace_listings_page_idx ON marketplace_listings (created_at DESC, id DESC)",
         ):
             execute(connection, statement)
 
