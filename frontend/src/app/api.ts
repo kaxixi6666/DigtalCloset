@@ -24,6 +24,10 @@ function buildUrl(path: string) {
   return activeApiBaseUrl ? `${activeApiBaseUrl}${path}` : path;
 }
 
+export function resolveApiUrl(path: string) {
+  return buildUrl(path);
+}
+
 function resolveAvatarUrls<T>(data: T): T {
   // Avatar endpoints live on the API origin, including on Pages and native apps.
   if (data && typeof data === "object") {
@@ -105,6 +109,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 /** API client methods for the backend routes used by the app. */
 export const api = {
   bootstrap: () => request<BootstrapResponse>("/api/bootstrap"),
+  summary: () => request<BootstrapResponse>("/api/data/summary", { cache: "no-store" }),
+  closetPage: (offset: number, limit = 30) => request<{ items: ClosetItem[]; hasMore: boolean }>(`/api/data/closet?offset=${offset}&limit=${limit}`, { cache: "no-store" }),
+  marketplacePage: (offset: number, limit = 30) => request<{ items: MarketplaceItem[]; hasMore: boolean }>(`/api/data/marketplace?offset=${offset}&limit=${limit}`, { cache: "no-store" }),
+  outfits: () => request<Outfit[]>("/api/data/outfits", { cache: "no-store" }),
+  messages: () => request<ChatMessage[]>("/api/data/messages", { cache: "no-store" }),
   getItem: (itemId: string) => request<ClosetItem>(`/api/items/${itemId}`),
   createItem: (payload: {
     name: string;

@@ -1,3 +1,4 @@
+import { ProtectedImage } from "../items/ProtectedImage";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
@@ -96,7 +97,7 @@ export function MarketplaceDetailScreen() {
       <div className="space-y-5 px-4">
         <div className="overflow-hidden rounded-[28px] bg-white shadow-[0_14px_36px_rgba(43,37,28,0.08)]">
           <div className="aspect-[0.9] w-full bg-[#ebe3d8]">
-            <img src={listing.image} alt={listing.name} className="h-full w-full object-cover" />
+            <ProtectedImage thumbnail={false} src={listing.image} alt={listing.name} className="h-full w-full object-cover" />
           </div>
           <div className="p-5">
             <h1 className="text-2xl font-semibold tracking-[-0.03em] text-stone-900">{listing.name}</h1>

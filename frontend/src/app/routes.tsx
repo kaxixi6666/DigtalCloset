@@ -7,6 +7,7 @@ import { hasAuthSession } from "./auth";
 import { AccountDataGate } from "./components/auth/AccountDataGate";
 import { EntryRedirect } from "./components/auth/EntryRedirect";
 import { ChunkLoadRecovery } from "./components/auth/ChunkLoadRecovery";
+import { ScopeDataGate } from "./components/auth/ScopeDataGate";
 
 const ClosetScreen = lazy(() => import("./components/screens/ClosetScreen").then((module) => ({ default: module.ClosetScreen })));
 const OutfitScreen = lazy(() => import("./components/screens/OutfitScreen").then((module) => ({ default: module.OutfitScreen })));
@@ -57,7 +58,7 @@ export const router = createBrowserRouter([
       },
       {
         path: "/item/:id",
-        Component: ItemDetailScreen,
+        element: <ScopeDataGate><ItemDetailScreen /></ScopeDataGate>,
       },
       {
         path: "/add-item",

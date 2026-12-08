@@ -1,3 +1,4 @@
+import { ProtectedImage } from "./items/ProtectedImage";
 import { useState, useRef } from "react";
 import { useNavigate } from "react-router";
 import { Heart } from "lucide-react";
@@ -52,7 +53,7 @@ export function ClothingCard({ item, onDelete }: ClothingCardProps) {
         onMouseLeave={handleTouchEnd}
       >
         <div className="relative aspect-[3/4]">
-          <img loading="lazy" decoding="async"
+          <ProtectedImage loading="lazy" decoding="async"
             src={item.image}
             alt={item.name}
             className="w-full h-full object-cover"
@@ -106,7 +107,7 @@ export function ClothingCard({ item, onDelete }: ClothingCardProps) {
           >
             <div className="flex items-start gap-3 mb-4">
               <div className="w-16 h-20 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0">
-                <img loading="lazy" decoding="async"
+                <ProtectedImage loading="lazy" decoding="async"
                   src={item.image}
                   alt={item.name}
                   className="w-full h-full object-cover"

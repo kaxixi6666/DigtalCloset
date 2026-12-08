@@ -1,3 +1,4 @@
+import { ProtectedImage } from "../items/ProtectedImage";
 import { useAppData } from "../../app-data";
 import { formatPriceByLanguage } from "../../currency";
 import { useI18n } from "../../i18n";
@@ -22,7 +23,7 @@ export function FavoritesScreen() {
         <div className="mt-5 grid grid-cols-2 gap-3">
           {favoriteItems.map((item) => (
             <div key={item.id} className="overflow-hidden rounded-[22px] bg-white shadow-[0_12px_28px_rgba(43,37,28,0.06)]">
-              <img loading="lazy" decoding="async" src={item.image} alt={item.name} className="aspect-[0.88] w-full object-cover" />
+              <ProtectedImage loading="lazy" decoding="async" src={item.image} alt={item.name} className="aspect-[0.88] w-full object-cover" />
               <div className="p-3">
                 <div className="text-base font-semibold text-stone-900">{formatPriceByLanguage(item.price, item.currency, language)}</div>
               </div>

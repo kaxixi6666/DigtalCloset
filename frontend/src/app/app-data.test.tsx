@@ -5,10 +5,16 @@ import type { BootstrapResponse, ClosetItem, MarketplaceItem, Outfit } from "./t
 import { api } from "./api";
 
 const hasAuthSessionMock = vi.fn();
+const getAuthUserEmailMock = vi.fn();
 
 vi.mock("./api", () => ({
   api: {
     bootstrap: vi.fn(),
+    summary: vi.fn(),
+    closetPage: vi.fn(),
+    marketplacePage: vi.fn(),
+    outfits: vi.fn(),
+    messages: vi.fn(),
     createItem: vi.fn(),
     updateItem: vi.fn(),
     deleteItem: vi.fn(),
@@ -27,6 +33,7 @@ vi.mock("./api", () => ({
 
 vi.mock("./auth", () => ({
   hasAuthSession: () => hasAuthSessionMock(),
+  getAuthUserEmail: () => getAuthUserEmailMock(),
 }));
 
 const mockedApi = vi.mocked(api);
@@ -86,7 +93,13 @@ function makeBootstrapResponse(overrides: Partial<BootstrapResponse> = {}): Boot
 describe("AppDataProvider", () => {
   beforeEach(() => {
     hasAuthSessionMock.mockReturnValue(true);
-    mockedApi.bootstrap.mockResolvedValue(makeBootstrapResponse());
+    getAuthUserEmailMock.mockReturnValue("maya@example.com");
+    mockedApi.summary.mockResolvedValue(makeBootstrapResponse());
+    mockedApi.closetPage.mockResolvedValue({ items: [], hasMore: false });
+    mockedApi.marketplacePage.mockResolvedValue({ items: [], hasMore: false });
+    mockedApi.outfits.mockResolvedValue([]);
+    mockedApi.messages.mockResolvedValue([]);
+    mockedApi.summary.mockResolvedValue(makeBootstrapResponse());
     mockedApi.createItem.mockReset();
     mockedApi.updateItem.mockReset();
     mockedApi.deleteItem.mockReset();
@@ -102,7 +115,7 @@ describe("AppDataProvider", () => {
     });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(mockedApi.bootstrap).not.toHaveBeenCalled();
+    expect(mockedApi.summary).not.toHaveBeenCalled();
     expect(result.current.profile).toMatchObject({
       id: 0,
       username: "",
@@ -155,7 +168,7 @@ describe("AppDataProvider", () => {
 
   it("does not expose seeded profile data before bootstrap resolves", async () => {
     const deferredBootstrap = createDeferredPromise<BootstrapResponse>();
-    mockedApi.bootstrap.mockReturnValueOnce(deferredBootstrap.promise);
+    mockedApi.summary.mockReturnValueOnce(deferredBootstrap.promise);
 
     const { result } = renderHook(() => useAppData(), {
       wrapper: AppDataProvider,
@@ -202,7 +215,7 @@ describe("AppDataProvider", () => {
       itemIds: ["seed1", "other"],
       createdDate: "2026-04-01",
     };
-    mockedApi.bootstrap.mockResolvedValue(
+    mockedApi.summary.mockResolvedValue(
       makeBootstrapResponse({
         marketplaceItems: [marketplaceItem],
         outfits: [outfit],
@@ -335,5 +348,21 @@ describe("AppDataProvider", () => {
       birthday: "1998-08-06",
       address: "Tokyo",
     });
+  });
+
+  it("loads a closet page only when needed and reuses it for the same account", async () => {
+    mockedApi.summary.mockResolvedValue(makeBootstrapResponse({ items: [], outfits: [] }));
+    mockedApi.closetPage.mockResolvedValue({ items: makeBootstrapResponse().items, hasMore: false });
+    const { result } = renderHook(() => useAppData(), { wrapper: AppDataProvider });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(mockedApi.closetPage).not.toHaveBeenCalled();
+    await act(async () => { await result.current.ensureScope("closet"); });
+    expect(result.current.items).toHaveLength(1);
+    await act(async () => { await result.current.ensureScope("closet"); });
+    expect(mockedApi.closetPage).toHaveBeenCalledTimes(1);
+
+    getAuthUserEmailMock.mockReturnValue("other@example.com");
+    await act(async () => { await result.current.ensureScope("closet"); });
+    expect(mockedApi.closetPage).toHaveBeenCalledTimes(2);
   });
 });

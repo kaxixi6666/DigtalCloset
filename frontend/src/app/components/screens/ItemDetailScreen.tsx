@@ -1,3 +1,4 @@
+import { ProtectedImage } from "../items/ProtectedImage";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ArrowLeft, ChevronDown, Trash2 } from "lucide-react";
@@ -91,7 +92,7 @@ export function ItemDetailScreen() {
       <div className="px-4">
         <div className="overflow-hidden rounded-[28px] bg-white shadow-[0_14px_36px_rgba(43,37,28,0.08)]">
           <div className="aspect-[0.9] w-full bg-[#ebe3d8]">
-            <img src={activeEditState.previewImage || item.image} alt={activeEditState.name || item.name || "Item"} className="h-full w-full object-cover" />
+            <ProtectedImage thumbnail={false} src={activeEditState.previewImage || item.image} alt={activeEditState.name || item.name || "Item"} className="h-full w-full object-cover" />
           </div>
         </div>
 

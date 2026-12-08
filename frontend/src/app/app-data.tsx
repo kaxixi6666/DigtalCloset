@@ -2,18 +2,18 @@ import {
   createContext,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import { api } from "./api";
-import { hasAuthSession } from "./auth";
+import { getAuthUserEmail, hasAuthSession } from "./auth";
 import type { BootstrapResponse, ChatMessage, ClosetItem, MarketplaceItem, Outfit, Profile, SupportedLanguage } from "./types";
 
 type AppDataContextValue = BootstrapResponse & {
   isLoading: boolean;
   reloadBootstrap: () => Promise<BootstrapResponse>;
+  ensureScope: (scope: "closet" | "marketplace" | "chat") => Promise<void>;
   createItem: (payload: {
     name: string;
     category: string;
@@ -73,15 +73,16 @@ const emptyState: BootstrapResponse = {
   },
 };
 
-function recomputeProfile(current: BootstrapResponse): Profile {
-  // Derived profile counters stay aligned with optimistic local item/listing updates.
+function recomputeProfile(previous: BootstrapResponse, current: BootstrapResponse): Profile {
+  // Update totals by the local mutation delta; only one list page may be loaded.
+  const ownListings = (state: BootstrapResponse) => state.marketplaceItems.filter((item) => item.ownerUserId === state.profile.id).length;
+  const favorites = (state: BootstrapResponse) => state.items.filter((item) => item.isFavorite).length +
+    state.marketplaceItems.filter((item) => item.isFavorite).length;
   return {
     ...current.profile,
-    totalItems: current.items.length,
-    listings: current.marketplaceItems.filter((item) => item.ownerUserId === current.profile.id).length,
-    favorites:
-      current.items.filter((item) => item.isFavorite).length +
-      current.marketplaceItems.filter((item) => item.isFavorite && item.ownerUserId === current.profile.id).length,
+    totalItems: previous.profile.totalItems + current.items.length - previous.items.length,
+    listings: previous.profile.listings + ownListings(current) - ownListings(previous),
+    favorites: previous.profile.favorites + favorites(current) - favorites(previous),
   };
 }
 
@@ -90,9 +91,19 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<BootstrapResponse>(emptyState);
   const [isLoading, setIsLoading] = useState(() => hasAuthSession());
   const latestBootstrapRequestId = useRef(0);
+  const loadedScopes = useRef(new Set<string>());
+  const pendingScopes = useRef(new Map<string, Promise<void>>());
+  const scopeEmail = useRef(getAuthUserEmail());
+
+  function resetScopes() {
+    loadedScopes.current.clear();
+    pendingScopes.current.clear();
+    scopeEmail.current = getAuthUserEmail();
+  }
 
   async function loadBootstrap() {
     if (!hasAuthSession()) {
+      resetScopes();
       // Invalidate in-flight bootstrap responses when the session disappears.
       latestBootstrapRequestId.current += 1;
       setState(emptyState);
@@ -102,9 +113,10 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
     const requestId = latestBootstrapRequestId.current + 1;
     latestBootstrapRequestId.current = requestId;
+    resetScopes();
     setIsLoading(true);
     try {
-      const data = await api.bootstrap();
+      const data = await api.summary();
       if (latestBootstrapRequestId.current === requestId) {
         setState(data);
         setIsLoading(false);
@@ -129,7 +141,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
     const requestId = latestBootstrapRequestId.current + 1;
     latestBootstrapRequestId.current = requestId;
-    api.bootstrap()
+    api.summary()
       .then((data) => {
         // Only the newest bootstrap request is allowed to hydrate shared state.
         if (!cancelled && latestBootstrapRequestId.current === requestId) {
@@ -148,18 +160,57 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const value = useMemo<AppDataContextValue>(
-    () => ({
+  const value: AppDataContextValue = {
       ...state,
       isLoading,
       async reloadBootstrap() {
         return loadBootstrap();
       },
+      async ensureScope(scope) {
+        const email = getAuthUserEmail();
+        if (scopeEmail.current !== email) resetScopes();
+        if (!email || loadedScopes.current.has(scope)) return;
+        const pending = pendingScopes.current.get(scope);
+        if (pending) return pending;
+        const requestId = latestBootstrapRequestId.current;
+        const work = (async () => {
+          if (scope === "closet") {
+            const outfitsPromise = api.outfits();
+            const items: ClosetItem[] = [];
+            let page;
+            do {
+              page = await api.closetPage(items.length, 100);
+              items.push(...page.items);
+            } while (page.hasMore && page.items.length > 0 && getAuthUserEmail() === email && latestBootstrapRequestId.current === requestId);
+            const outfits = await outfitsPromise;
+            if (getAuthUserEmail() !== email || latestBootstrapRequestId.current !== requestId) return;
+            setState((current) => ({ ...current, items, outfits }));
+          } else if (scope === "marketplace") {
+            const marketplaceItems: MarketplaceItem[] = [];
+            let page;
+            do {
+              page = await api.marketplacePage(marketplaceItems.length, 100);
+              marketplaceItems.push(...page.items);
+            } while (page.hasMore && page.items.length > 0 && getAuthUserEmail() === email && latestBootstrapRequestId.current === requestId);
+            if (getAuthUserEmail() !== email || latestBootstrapRequestId.current !== requestId) return;
+            setState((current) => ({ ...current, marketplaceItems }));
+          } else {
+            const messages = await api.messages();
+            if (getAuthUserEmail() !== email || latestBootstrapRequestId.current !== requestId) return;
+            setState((current) => ({ ...current, messages }));
+          }
+          loadedScopes.current.add(scope);
+        })();
+        pendingScopes.current.set(scope, work);
+        try { await work; } finally {
+          if (pendingScopes.current.get(scope) === work) pendingScopes.current.delete(scope);
+        }
+      },
       async createItem(payload) {
         const item = await api.createItem(payload);
         setState((current) => {
           const next = { ...current, items: [item, ...current.items] };
-          return { ...next, profile: recomputeProfile(next) };
+          return { ...next, profile: recomputeProfile(current, next) };
         });
         return item;
       },
@@ -183,7 +234,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
                 : item,
             ),
           };
-          return { ...next, profile: recomputeProfile(next) };
+          return { ...next, profile: recomputeProfile(current, next) };
         });
         return updated;
       },
@@ -200,7 +251,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
               itemIds: outfit.itemIds.filter((entry) => entry !== itemId),
             })),
           };
-          return { ...next, profile: recomputeProfile(next) };
+          return { ...next, profile: recomputeProfile(current, next) };
         });
       },
       async markItemWorn(itemId) {
@@ -230,7 +281,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
               ? current.marketplaceItems.map((item) => (item.id === listing.id ? listing : item))
               : [listing, ...current.marketplaceItems],
           };
-          return { ...next, profile: recomputeProfile(next) };
+          return { ...next, profile: recomputeProfile(current, next) };
         });
         return listing;
       },
@@ -241,7 +292,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
             ...current,
             marketplaceItems: current.marketplaceItems.map((item) => (item.id === listingId ? updated : item)),
           };
-          return { ...next, profile: recomputeProfile(next) };
+          return { ...next, profile: recomputeProfile(current, next) };
         });
         return updated;
       },
@@ -299,9 +350,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           profile: typeof profile === "function" ? profile(current.profile) : profile,
         }));
       },
-    }),
-    [isLoading, state],
-  );
+  };
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
 }

@@ -11,7 +11,7 @@ import { EntryRedirect } from "./EntryRedirect";
 
 const bootstrap = vi.fn();
 const login = vi.fn();
-vi.mock("../../api", () => ({ api: { bootstrap: (...args: unknown[]) => bootstrap(...args), login: (...args: unknown[]) => login(...args) } }));
+vi.mock("../../api", () => ({ api: { summary: (...args: unknown[]) => bootstrap(...args), login: (...args: unknown[]) => login(...args) } }));
 
 function deferred() {
   let resolve!: (value: BootstrapResponse) => void;
