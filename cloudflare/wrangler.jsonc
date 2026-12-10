@@ -10,6 +10,9 @@
   "vars": {
     "AUTH_MOCK_VERIFICATION_CODE": "123456"
   },
+  "observability": {
+    "enabled": true
+  },
   "assets": {
     "directory": "../frontend/dist",
     "binding": "ASSETS",

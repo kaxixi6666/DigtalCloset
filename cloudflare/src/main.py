@@ -26,6 +26,16 @@ MAX_IMAGE_BYTES = 2 * 1024 * 1024
 MAX_USER_IMAGE_BYTES = 100 * 1024 * 1024
 MAX_GLOBAL_IMAGE_BYTES = 8 * 1024 * 1024 * 1024
 MAX_UPLOADS_PER_DAY = 20
+PENDING_TIMEOUT = timedelta(minutes=10)  # far longer than any request can run
+# Usage is derived from the rows that exist, so it cannot drift when a request dies.
+USER_USAGE = ("(SELECT COALESCE(SUM(image_bytes), 0) FROM closet_items WHERE user_id = ?1) + "
+              "(SELECT COALESCE(SUM(avatar_bytes), 0) FROM users WHERE id = ?1) + "
+              "(SELECT COALESCE(SUM(bytes), 0) FROM pending_images WHERE user_id = ?1)")
+GLOBAL_USAGE = ("(SELECT COALESCE(SUM(image_bytes), 0) FROM closet_items) + "
+                "(SELECT COALESCE(SUM(avatar_bytes), 0) FROM users) + "
+                "(SELECT COALESCE(SUM(bytes), 0) FROM pending_images)")
+REFERENCED = ("(EXISTS (SELECT 1 FROM closet_items WHERE image_key = {0}) OR "
+              "EXISTS (SELECT 1 FROM users WHERE avatar_key = {0}))")
 VERIFICATION_CODE_TTL_SECONDS = 300
 # Mock verification proves nothing about ownership, so it only serves reserved test domains.
 MOCK_EMAIL_DOMAINS = ("@example.com", "@example.org", "@example.net", ".test", ".invalid", "@mock.local")
@@ -107,12 +117,44 @@ async def delete_image_objects(request: Request, key: str) -> None:
     await bucket.delete(thumbnail_key(key))
 
 
-async def release_storage(request: Request, user_id: int, size: int) -> None:
+def commit_upload(db, key: str | None):
+    """Batch after the write that references a new object."""
+    return db.prepare(f"DELETE FROM pending_images WHERE key = ?1 AND {REFERENCED.format('?1')}").bind(key)
+
+
+def retire_image(db, key: str | None, user_id: int, size: int):
+    """Batch after the write that stops referencing an object."""
+    return db.prepare(
+        "INSERT OR IGNORE INTO pending_images (key, user_id, bytes, created_at) "
+        f"SELECT ?1, ?2, ?3, ?4 WHERE ?1 IS NOT NULL AND NOT {REFERENCED.format('?1')}"
+    ).bind(key, user_id, size, datetime.now(timezone.utc).isoformat())
+
+
+async def discard_pending(request: Request, key: str) -> None:
+    """Remove an unreferenced object. On failure the row stays for a later sweep."""
     db = request.scope["env"].DB
-    await db.batch([
-        db.prepare("UPDATE users SET storage_bytes = MAX(0, storage_bytes - ?) WHERE id = ?").bind(size, user_id),
-        db.prepare("UPDATE storage_global SET bytes_used = MAX(0, bytes_used - ?) WHERE id = 1").bind(size),
-    ])
+    try:
+        await delete_image_objects(request, key)
+        await db.batch([
+            db.prepare("DELETE FROM image_upload_events WHERE (user_id, uploaded_at) IN "
+                       "(SELECT user_id, event_at FROM pending_images WHERE key = ?)").bind(key),
+            db.prepare("DELETE FROM pending_images WHERE key = ?").bind(key),
+        ])
+    except Exception as error:
+        print(f"[storage] cleanup postponed: {type(error).__name__}")
+
+
+async def sweep_pending(request: Request) -> None:
+    """Clean up after requests that died before finishing."""
+    env = request.scope["env"]
+    if not hasattr(env, "IMAGES"):
+        return
+    cutoff = (datetime.now(timezone.utc) - PENDING_TIMEOUT).isoformat()
+    stale = result_rows(await env.DB.prepare(
+        f"SELECT key FROM pending_images p WHERE created_at < ? AND NOT {REFERENCED.format('p.key')} LIMIT 5"
+    ).bind(cutoff).all())
+    for row in stale:
+        await discard_pending(request, row["key"] if isinstance(row, dict) else row.key)
 
 
 async def store_image(request: Request, value: str, user_id: int, kind: str,
@@ -127,41 +169,38 @@ async def store_image(request: Request, value: str, user_id: int, kind: str,
     if not hasattr(env, "IMAGES"):
         raise HTTPException(status_code=503, detail="Image storage is not configured")
     uploaded_bytes = len(data) + (len(thumb_data) if thumb_data else 0)
-    global_reservation = await env.DB.prepare(
-        "UPDATE storage_global SET bytes_used = bytes_used + ? WHERE id = 1 "
-        "AND bytes_used + ? <= ? RETURNING bytes_used"
-    ).bind(uploaded_bytes, uploaded_bytes, MAX_GLOBAL_IMAGE_BYTES).first()
-    if not global_reservation:
-        raise HTTPException(status_code=413, detail="Image storage limit reached")
-    reservation = await env.DB.prepare(
-        "UPDATE users SET storage_bytes = storage_bytes + ? WHERE id = ? "
-        "AND storage_bytes + ? <= ? RETURNING storage_bytes"
-    ).bind(uploaded_bytes, user_id, uploaded_bytes, MAX_USER_IMAGE_BYTES).first()
-    if not reservation:
-        await env.DB.prepare("UPDATE storage_global SET bytes_used = MAX(0, bytes_used - ?) WHERE id = 1").bind(uploaded_bytes).run()
-        raise HTTPException(status_code=413, detail="Image storage limit reached")
+    await sweep_pending(request)
     now = datetime.now(timezone.utc).isoformat()
     recent = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
-    try:
-        event = await env.DB.prepare(
-            "INSERT INTO image_upload_events (user_id, uploaded_at) "
-            "SELECT ?, ? WHERE (SELECT COUNT(*) FROM image_upload_events WHERE user_id = ? AND uploaded_at >= ?) < ? RETURNING id"
-        ).bind(user_id, now, user_id, recent, MAX_UPLOADS_PER_DAY).first()
-    except Exception:
-        await release_storage(request, user_id, uploaded_bytes)
-        raise
-    if not event:
-        await release_storage(request, user_id, uploaded_bytes)
-        raise HTTPException(status_code=429, detail="Daily image upload limit reached")
     key = f"u/{user_id}/{kind}/{uuid4().hex}/{sha256(data).hexdigest()}{extension}"
+    # One transaction: the quota check, the pending record and the upload event.
+    results = await env.DB.batch([
+        env.DB.prepare(
+            "INSERT INTO pending_images (key, user_id, bytes, created_at, event_at) "
+            f"SELECT ?2, ?1, ?3, ?4, ?4 WHERE {USER_USAGE} + ?3 <= ?5 AND {GLOBAL_USAGE} + ?3 <= ?6 "
+            "AND (SELECT COUNT(*) FROM image_upload_events WHERE user_id = ?1 AND uploaded_at >= ?7) < ?8 "
+            "RETURNING key"
+        ).bind(user_id, key, uploaded_bytes, now, MAX_USER_IMAGE_BYTES, MAX_GLOBAL_IMAGE_BYTES,
+               recent, MAX_UPLOADS_PER_DAY),
+        env.DB.prepare(
+            "INSERT INTO image_upload_events (user_id, uploaded_at) "
+            "SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM pending_images WHERE key = ?3)"
+        ).bind(user_id, now, key),
+    ])
+    if not result_rows(results[0]):
+        events = await env.DB.prepare(
+            "SELECT COUNT(*) AS n FROM image_upload_events WHERE user_id = ? AND uploaded_at >= ?"
+        ).bind(user_id, recent).first()
+        if events.n >= MAX_UPLOADS_PER_DAY:
+            raise HTTPException(status_code=429, detail="Daily image upload limit reached")
+        raise HTTPException(status_code=413, detail="Image storage limit reached")
     try:
         await env.IMAGES.put(key, Uint8Array.new(data), js_object({"httpMetadata": {"contentType": mime}}))
         if thumb_data:
             await env.IMAGES.put(thumbnail_key(key), Uint8Array.new(thumb_data),
                                  js_object({"httpMetadata": {"contentType": thumb_mime}}))
     except Exception:
-        await delete_image_objects(request, key)
-        await release_storage(request, user_id, uploaded_bytes)
+        await discard_pending(request, key)
         raise
     return key, uploaded_bytes
 
@@ -452,11 +491,11 @@ async def membership_me(request: Request,
 async def storage_me(request: Request,
                      authorization: str | None = Header(default=None)) -> dict[str, int]:
     user = await authenticated_user(request, authorization)
+    await sweep_pending(request)
     usage = await request.scope["env"].DB.prepare(
-        "SELECT u.storage_bytes AS used_bytes, "
-        "(SELECT COUNT(*) FROM image_upload_events WHERE user_id = u.id AND uploaded_at >= ?) AS uploads_last_day "
-        "FROM users u WHERE u.id = ?"
-    ).bind((datetime.now(timezone.utc) - timedelta(days=1)).isoformat(), user.id).first()
+        f"SELECT {USER_USAGE} AS used_bytes, "
+        "(SELECT COUNT(*) FROM image_upload_events WHERE user_id = ?1 AND uploaded_at >= ?2) AS uploads_last_day"
+    ).bind(user.id, (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()).first()
     return {"usedBytes": usage.used_bytes, "limitBytes": MAX_USER_IMAGE_BYTES,
             "uploadsLastDay": usage.uploads_last_day, "uploadLimitPerDay": MAX_UPLOADS_PER_DAY}
 
@@ -541,18 +580,21 @@ async def create_item(payload: ItemCreate, request: Request,
     item_id = uuid4().hex[:8]
     now = datetime.now(timezone.utc).isoformat()
     try:
-        row = await db.prepare(
-            "INSERT INTO closet_items (id,user_id,name,category,color,brand,image_key,image_url,image_bytes,price,currency,is_favorite,season,purchase_date,wear_count,score,created_at) "
-            "SELECT ?,?,?,?,?,?,?,?,?,?,?,0,?,?,0,NULL,? WHERE (SELECT COUNT(*) FROM closet_items WHERE user_id = ?) < ? RETURNING *"
-        ).bind(item_id, user.id, payload.name.strip(), payload.category, payload.color, None,
-               image_key, image_url, image_bytes, payload.price, payload.currency, payload.season,
-               payload.purchase_date, now, user.id, item_limit).first()
+        await db.batch([
+            db.prepare(
+                "INSERT INTO closet_items (id,user_id,name,category,color,brand,image_key,image_url,image_bytes,price,currency,is_favorite,season,purchase_date,wear_count,score,created_at) "
+                "SELECT ?,?,?,?,?,?,?,?,?,?,?,0,?,?,0,NULL,? WHERE (SELECT COUNT(*) FROM closet_items WHERE user_id = ?) < ?"
+            ).bind(item_id, user.id, payload.name.strip(), payload.category, payload.color, None,
+                   image_key, image_url, image_bytes, payload.price, payload.currency, payload.season,
+                   payload.purchase_date, now, user.id, item_limit),
+            commit_upload(db, image_key),
+        ])
+        row = await db.prepare("SELECT * FROM closet_items WHERE id = ? AND user_id = ?").bind(item_id, user.id).first()
         if not row:
             raise HTTPException(status_code=429, detail="Item limit reached")
     except Exception:
         if image_key:
-            await delete_image_objects(request, image_key)
-            await release_storage(request, user.id, image_bytes)
+            await discard_pending(request, image_key)
         raise
     return item_result(row)
 
@@ -563,17 +605,18 @@ async def delete_item(item_id: str, request: Request,
     user = await authenticated_user(request, authorization)
     db = request.scope["env"].DB
     results = await db.batch([
+        db.prepare(
+            "INSERT OR IGNORE INTO pending_images (key, user_id, bytes, created_at) "
+            "SELECT image_key, user_id, image_bytes, ? FROM closet_items "
+            "WHERE id = ? AND user_id = ? AND image_key IS NOT NULL"
+        ).bind(datetime.now(timezone.utc).isoformat(), item_id, user.id),
         db.prepare("DELETE FROM marketplace_listings WHERE item_id = ? AND user_id = ?").bind(item_id, user.id),
-        db.prepare("DELETE FROM closet_items WHERE id = ? AND user_id = ? RETURNING image_key, image_bytes").bind(item_id, user.id),
+        db.prepare("DELETE FROM closet_items WHERE id = ? AND user_id = ? RETURNING image_key").bind(item_id, user.id),
     ])
-    deleted = result_rows(results[1])
-    # Only the request that removed the row may release its bytes.
-    row = deleted[0] if deleted else None
-    if row and not isinstance(row, dict):
-        row = {"image_key": row.image_key, "image_bytes": row.image_bytes}
-    if row and row["image_key"] and hasattr(request.scope["env"], "IMAGES"):
-        await delete_image_objects(request, row["image_key"])
-        await release_storage(request, user.id, row["image_bytes"])
+    for row in result_rows(results[2]):
+        key = row["image_key"] if isinstance(row, dict) else row.image_key
+        if key and hasattr(request.scope["env"], "IMAGES"):
+            await discard_pending(request, key)
     return {"ok": True}
 
 
@@ -608,17 +651,17 @@ async def update_item(item_id: str, payload: ItemUpdate, request: Request,
                        "AND EXISTS (SELECT 1 FROM closet_items WHERE id=? AND image_key IS ?)").bind(
                 payload.name.strip(), payload.category, payload.color, image_key, image_url,
                 payload.season, item_id, user.id, item_id, image_key),
+            commit_upload(db, image_key),
+            retire_image(db, old_key, user.id, current.image_bytes),
         ])
         if not result_rows(results[0]):
             raise HTTPException(status_code=409, detail="Item changed, please reload")
     except Exception:
         if image_key and image_key != old_key:
-            await delete_image_objects(request, image_key)
-            await release_storage(request, user.id, image_bytes)
+            await discard_pending(request, image_key)
         raise
     if old_key and old_key != image_key:
-        await delete_image_objects(request, old_key)
-        await release_storage(request, user.id, current.image_bytes)
+        await discard_pending(request, old_key)
     row = await db.prepare("SELECT * FROM closet_items WHERE id = ? AND user_id = ?").bind(item_id, user.id).first()
     return item_result(row)
 
@@ -924,21 +967,25 @@ async def update_avatar(payload: AvatarUpdate, request: Request,
         if not value.startswith("data:"):
             raise HTTPException(status_code=400, detail="Invalid avatar")
         new_key, avatar_bytes = await store_image(request, value, user.id, "avatars", payload.thumbnail)
+    db = request.scope["env"].DB
     try:
-        updated = await request.scope["env"].DB.prepare(
-            "UPDATE users SET avatar_key = ?, avatar_url = NULL, avatar_bytes = ? WHERE id = ? AND avatar_key IS ? "
-            "RETURNING id, username, email, avatar_key, avatar_url, gender, birthday, address"
-        ).bind(new_key, avatar_bytes, user.id, old_key).first()
-        if not updated:
+        results = await db.batch([
+            db.prepare("UPDATE users SET avatar_key = ?, avatar_url = NULL, avatar_bytes = ? "
+                       "WHERE id = ? AND avatar_key IS ? RETURNING id").bind(new_key, avatar_bytes, user.id, old_key),
+            commit_upload(db, new_key),
+            retire_image(db, old_key, user.id, user.avatar_bytes),
+        ])
+        if not result_rows(results[0]):
             raise HTTPException(status_code=409, detail="Profile changed, please reload")
     except Exception:
         if new_key:
-            await delete_image_objects(request, new_key)
-            await release_storage(request, user.id, avatar_bytes)
+            await discard_pending(request, new_key)
         raise
     if old_key and old_key != new_key:
-        await delete_image_objects(request, old_key)
-        await release_storage(request, user.id, user.avatar_bytes)
+        await discard_pending(request, old_key)
+    updated = await db.prepare(
+        "SELECT id, username, email, avatar_key, avatar_url, gender, birthday, address FROM users WHERE id = ?"
+    ).bind(user.id).first()
     return profile_result(updated)
 
 

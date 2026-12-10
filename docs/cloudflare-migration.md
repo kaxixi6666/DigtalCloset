@@ -16,7 +16,7 @@ New D1 account registration hashes passwords with Web Crypto PBKDF2-SHA256 (100,
 
 The Worker uses FastAPI 0.163.2 and Starlette 1.10.0. An initial FastAPI 0.115.0 pin was replaced after checking published upstream security advisories; the upgraded pair passed the local Python Workers ASGI integration test.
 
-`cloudflare/migrations/0001_initial.sql` creates the ten application tables, `auth_sessions`, `auth_login_limits`, `image_upload_events`, and `storage_global` with SQLite types, foreign keys, unique constraints and indexes. A D1 byte reservation on the user row enforces a 100 MiB per-user image cap; conditional upload events enforce at most 20 image uploads per user in a rolling day. `/api/storage/me` reports both values to the authenticated user. A second reservation in the single-row `storage_global` table caps all stored image bytes across accounts at 8 GiB. Deletes and image replacements release bytes only for the request that actually changed the row; a concurrent replacement returns 409. This counter tracks only objects written by this Worker, not other buckets in the account, R2 operation counts, or billing. It is designed for an empty database only. No startup seeding or hidden migration runs in the Worker.
+`cloudflare/migrations/0001_initial.sql` creates the ten application tables, `auth_sessions`, `auth_login_limits`, `image_upload_events`, and `storage_global` with SQLite types, foreign keys, unique constraints and indexes. Image caps are 100 MiB per user and 8 GiB across accounts, with at most 20 image uploads per user in a rolling day; `/api/storage/me` reports usage. Usage is derived from item, avatar and `pending_images` rows (`0002_pending_images.sql`), so the older counter columns are unused. `pending_images` lists R2 objects that are in flight or awaiting removal; rows older than 10 minutes are swept on the next upload or usage request, which also refunds an unfinished upload. Concurrent replacements return 409. Only objects written by this Worker are counted, not other buckets, R2 operations or billing. It is designed for an empty database only. No startup seeding or hidden migration runs in the Worker.
 
 ## Stages and gates
 
@@ -85,3 +85,7 @@ Use a scoped Cloudflare API token in the `cloudflare-staging` GitHub environment
 - [D1 limits](https://developers.cloudflare.com/d1/platform/limits/)
 - [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
 - [R2 setup](https://developers.cloudflare.com/r2/get-started/)
+
+## Logs
+
+Workers Logs is enabled (`observability` in `wrangler.jsonc`). See the Worker's Observability tab for exceptions (error 1101) and exceeded CPU (error 1102).

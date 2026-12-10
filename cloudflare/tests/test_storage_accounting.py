@@ -48,7 +48,8 @@ class FakeD1:
     def __init__(self):
         self.db = sqlite3.connect(":memory:", isolation_level=None)
         self.db.row_factory = sqlite3.Row
-        self.db.executescript((ROOT / "migrations" / "0001_initial.sql").read_text())
+        for migration in sorted((ROOT / "migrations").glob("*.sql")):
+            self.db.executescript(migration.read_text())
 
     def prepare(self, sql):
         return Statement(self.db, sql)
@@ -121,17 +122,77 @@ class StorageAccountingTests(unittest.IsolatedAsyncioTestCase):
     async def create(self, shade):
         return await self.worker.create_item(self.payload(self.worker.ItemCreate, shade), self.request, self.auth)
 
-    def assert_counters_match_bucket(self):
-        stored = sum(map(len, self.bucket.objects.values()))
-        user = self.db.db.execute("SELECT storage_bytes FROM users").fetchone()[0]
-        total = self.db.db.execute("SELECT bytes_used FROM storage_global").fetchone()[0]
-        self.assertEqual((user, total), (stored, stored))
+    async def usage(self):
+        return await self.worker.storage_me(self.request, self.auth)
+
+    async def assert_counters_match_bucket(self):
+        used = (await self.usage())["usedBytes"]  # also runs the sweep
+        self.assertEqual(used, sum(map(len, self.bucket.objects.values())))
+        self.assertEqual(self.pending(), 0)
+
+    def pending(self):
+        return self.db.db.execute("SELECT COUNT(*) FROM pending_images").fetchone()[0]
+
+    def expire_pending(self):
+        self.db.db.execute("UPDATE pending_images SET created_at = '2000-01-01T00:00:00+00:00'")
+
+    async def test_dead_request_is_swept_and_refunded(self):
+        class Killed(BaseException):  # like a terminated isolate: no except block runs
+            pass
+
+        original = self.bucket.put
+
+        async def put_then_die(key, data, options=None):
+            await original(key, data, options)
+            raise Killed
+
+        self.bucket.put = put_then_die
+        with self.assertRaises(Killed):
+            await self.create(1)
+        self.bucket.put = original
+        held = await self.usage()  # still fresh, so it stays reserved
+        self.assertGreater(held["usedBytes"], 0)
+        self.assertEqual((held["uploadsLastDay"], len(self.bucket.objects)), (1, 1))
+        self.expire_pending()
+        freed = await self.usage()
+        self.assertEqual((freed["usedBytes"], freed["uploadsLastDay"]), (0, 0))
+        self.assertEqual(self.bucket.objects, {})
+
+    async def test_failed_removal_is_retried_later(self):
+        item = await self.create(1)
+        original = self.bucket.delete
+
+        async def broken(key):
+            raise RuntimeError("R2 unavailable")
+
+        self.bucket.delete = broken
+        await self.worker.delete_item(item["id"], self.request, self.auth)
+        self.assertGreater((await self.usage())["usedBytes"], 0)
+        self.bucket.delete = original
+        self.expire_pending()
+        await self.assert_counters_match_bucket()
+        self.assertEqual(self.bucket.objects, {})
+        self.assertEqual((await self.usage())["uploadsLastDay"], 1)  # a real upload is not refunded
+
+    async def test_quota_errors_leave_nothing_behind(self):
+        await self.create(1)
+        size = (await self.usage())["usedBytes"]
+        for name, value, status in (("MAX_USER_IMAGE_BYTES", size, 413), ("MAX_GLOBAL_IMAGE_BYTES", size, 413),
+                                    ("MAX_UPLOADS_PER_DAY", 1, 429)):
+            previous = getattr(self.worker, name)
+            setattr(self.worker, name, value)
+            with self.assertRaises(Exception) as caught:
+                await self.create(2)
+            setattr(self.worker, name, previous)
+            self.assertEqual(caught.exception.status_code, status)
+            await self.assert_counters_match_bucket()
+            self.assertEqual((await self.usage())["uploadsLastDay"], 1)
 
     async def test_concurrent_deletes_release_once(self):
         doomed = await self.create(1)
         await self.create(2)
         await asyncio.gather(*(self.worker.delete_item(doomed["id"], self.request, self.auth) for _ in range(5)))
-        self.assert_counters_match_bucket()
+        await self.assert_counters_match_bucket()
 
     async def test_concurrent_image_replacements_leave_no_orphans(self):
         item = await self.create(1)
@@ -142,14 +203,14 @@ class StorageAccountingTests(unittest.IsolatedAsyncioTestCase):
             if isinstance(result, Exception):
                 self.assertEqual(getattr(result, "status_code", None), 409, repr(result))
         self.assertEqual(len(self.bucket.objects), 1)
-        self.assert_counters_match_bucket()
+        await self.assert_counters_match_bucket()
 
     async def test_concurrent_avatar_replacements_leave_no_orphans(self):
         await asyncio.gather(*(
             self.worker.update_avatar(self.worker.AvatarUpdate(avatarUrl=png(shade)), self.request, self.auth)
             for shade in range(2, 6)), return_exceptions=True)
         self.assertEqual(len(self.bucket.objects), 1)
-        self.assert_counters_match_bucket()
+        await self.assert_counters_match_bucket()
 
 
 if __name__ == "__main__":

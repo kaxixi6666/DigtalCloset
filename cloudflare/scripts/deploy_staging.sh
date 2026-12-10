@@ -14,7 +14,7 @@ echo "== account";  wr whoami
 echo "== private R2 bucket"
 wr r2 bucket info "$BUCKET" >/dev/null 2>&1 || wr r2 bucket create "$BUCKET"
 echo "== D1 schema (idempotent, no data is deleted)"
-wr d1 execute "$DB" --remote --yes --file migrations/0001_initial.sql
+for file in migrations/*.sql; do wr d1 execute "$DB" --remote --yes --file "$file"; done
 wr d1 execute "$DB" --remote --yes --command \
   "SELECT storage_bytes, avatar_bytes FROM users LIMIT 0; SELECT image_bytes FROM closet_items LIMIT 0; SELECT bytes_used FROM storage_global LIMIT 0"
 echo "== frontend build"
