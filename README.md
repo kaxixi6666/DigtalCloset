@@ -1,5 +1,22 @@
 # Closet+
 
+Cloudflare migration is in progress on `codex/cloudflare-migration`. The new environment starts with an empty D1 database and private R2 storage; no historical accounts or images are copied. The old Render/PostgreSQL and GitHub Pages services remain the rollback path. See [the migration status and gates](docs/cloudflare-migration.md). The Worker currently implements only part of the API and must not receive production traffic.
+
+Local Cloudflare development after installing `uv` and Node.js:
+
+```bash
+cd frontend
+npm ci
+VITE_API_BASE_URL= VITE_NATIVE_API_BASE_URL= VITE_DEPLOY_BASE=/ npm run build
+cd ../cloudflare
+uv sync --locked
+cp .dev.vars.example .dev.vars
+uv run pywrangler d1 execute digitalcloset-staging --file migrations/0001_initial.sql --local
+uv run pywrangler dev --local
+```
+
+The local Wrangler simulator provides D1 and R2 bindings without creating paid cloud resources. For a permanent staging environment, configure a Cloudflare account, create an empty D1 database, obtain approval before R2 subscription, set the Wrangler resource IDs, and use GitHub environment secrets for `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The `cloudflare-staging` GitHub environment and `CLOUDFLARE_STAGING_READY` repository variable gate the manual staging deploy job. Production deployment is not configured.
+
 Languages: [中文](#中文) | [日本語](#日本語) | [English](#english)
 
 ## 中文
@@ -56,7 +73,7 @@ npm run dev
 ```bash
 docker compose up db -d
 pip install -r backend/requirements.txt
-export DATABASE_URL=postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus
+export DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/closetplus
 uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 

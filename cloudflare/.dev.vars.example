@@ -1,0 +1,2 @@
+# Local simulator only. The Worker additionally accepts only @example.invalid accounts.
+ALLOW_UNVERIFIED_REGISTRATION=local-testing-only

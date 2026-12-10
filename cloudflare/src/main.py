@@ -1,0 +1,920 @@
+"""Incremental Cloudflare API port. Mutating business routes are still pending."""
+from __future__ import annotations
+
+import base64
+import binascii
+import struct
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+from hmac import compare_digest
+import re
+from secrets import randbelow, token_urlsafe
+from uuid import uuid4
+
+from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import Response
+from pydantic import BaseModel
+from js import Uint8Array
+from workers import asgi
+
+from security import hash_password, js_object, verify_password
+
+app = FastAPI(title="DigitalCloset Cloudflare staging")
+Default = asgi.entrypoint(app)
+DEFAULT_ITEM_IMAGE = "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080"
+MAX_IMAGE_BYTES = 2 * 1024 * 1024
+MAX_USER_IMAGE_BYTES = 100 * 1024 * 1024
+MAX_GLOBAL_IMAGE_BYTES = 8 * 1024 * 1024 * 1024
+MAX_UPLOADS_PER_DAY = 20
+
+
+@app.middleware("http")
+async def private_api_cache_control(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+def image_reference(key: str | None, url: str | None, kind: str, image_id: str) -> str:
+    if key:
+        version = key.rsplit("/", 1)[-1].split(".", 1)[0][:32]
+        return f"/api/{kind}/{image_id}/image/{version}"
+    return url or ""
+
+
+def result_rows(result):
+    rows = result.results
+    return rows.to_py() if hasattr(rows, "to_py") else rows
+
+
+def item_result(row) -> dict:
+    return {"id": row.id, "name": row.name, "category": row.category,
+            "color": row.color, "brand": row.brand,
+            "image": image_reference(row.image_key, row.image_url, "items", row.id),
+            "price": row.price, "currency": row.currency,
+            "isFavorite": bool(row.is_favorite), "season": row.season,
+            "purchaseDate": row.purchase_date, "wearCount": row.wear_count,
+            "score": row.score}
+
+
+def listing_result(row) -> dict:
+    return {"id": row.id, "itemId": row.item_id, "ownerUserId": row.user_id,
+            "name": row.name, "category": row.category, "color": row.color,
+            "brand": row.brand,
+            "image": image_reference(row.image_key, row.image_url, "marketplace", row.id),
+            "price": row.price, "currency": row.currency, "seller": row.seller,
+            "condition": row.condition_label, "distance": row.distance_label,
+            "season": row.season, "isFavorite": bool(row.viewer_is_favorite),
+            "isNearby": bool(row.is_nearby)}
+
+
+def decode_image(value: str) -> tuple[bytes, str, str]:
+    header, separator, encoded = value.partition(",")
+    formats = {"data:image/jpeg;base64": ("image/jpeg", ".jpg"),
+               "data:image/png;base64": ("image/png", ".png"),
+               "data:image/webp;base64": ("image/webp", ".webp")}
+    if not separator or header not in formats or len(encoded) > MAX_IMAGE_BYTES * 2:
+        raise HTTPException(status_code=400, detail="Invalid image")
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (ValueError, binascii.Error):
+        raise HTTPException(status_code=400, detail="Invalid image") from None
+    if not data or len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Image exceeds size limit")
+    mime, extension = formats[header]
+    valid = ((mime == "image/jpeg" and len(data) >= 10 and data.startswith(b"\xff\xd8\xff") and data.endswith(b"\xff\xd9")) or
+             (mime == "image/png" and len(data) >= 33 and data.startswith(b"\x89PNG\r\n\x1a\n") and
+              data[12:16] == b"IHDR" and 0 < struct.unpack(">I", data[16:20])[0] <= 4096 and
+              0 < struct.unpack(">I", data[20:24])[0] <= 4096 and data.endswith(b"IEND\xaeB`\x82")) or
+             (mime == "image/webp" and len(data) >= 20 and data.startswith(b"RIFF") and
+              data[8:12] == b"WEBP" and struct.unpack("<I", data[4:8])[0] + 8 == len(data)))
+    if not valid:
+        raise HTTPException(status_code=400, detail="Invalid image")
+    return data, mime, extension
+
+
+def thumbnail_key(key: str) -> str:
+    return key.replace("/images/", "/images-thumb/").replace("/avatars/", "/avatars-thumb/")
+
+
+async def delete_image_objects(request: Request, key: str) -> None:
+    bucket = request.scope["env"].IMAGES
+    await bucket.delete(key)
+    await bucket.delete(thumbnail_key(key))
+
+
+async def release_storage(request: Request, user_id: int, size: int) -> None:
+    db = request.scope["env"].DB
+    await db.batch([
+        db.prepare("UPDATE users SET storage_bytes = MAX(0, storage_bytes - ?) WHERE id = ?").bind(size, user_id),
+        db.prepare("UPDATE storage_global SET bytes_used = MAX(0, bytes_used - ?) WHERE id = 1").bind(size),
+    ])
+
+
+async def store_image(request: Request, value: str, user_id: int, kind: str,
+                      thumbnail: str | None = None) -> tuple[str, int]:
+    data, mime, extension = decode_image(value)
+    thumb_data = thumb_mime = None
+    if thumbnail:
+        thumb_data, thumb_mime, _ = decode_image(thumbnail)
+        if len(thumb_data) > 256 * 1024:
+            raise HTTPException(status_code=413, detail="Thumbnail exceeds size limit")
+    env = request.scope["env"]
+    if not hasattr(env, "IMAGES"):
+        raise HTTPException(status_code=503, detail="Image storage is not configured")
+    uploaded_bytes = len(data) + (len(thumb_data) if thumb_data else 0)
+    global_reservation = await env.DB.prepare(
+        "UPDATE storage_global SET bytes_used = bytes_used + ? WHERE id = 1 "
+        "AND bytes_used + ? <= ? RETURNING bytes_used"
+    ).bind(uploaded_bytes, uploaded_bytes, MAX_GLOBAL_IMAGE_BYTES).first()
+    if not global_reservation:
+        raise HTTPException(status_code=413, detail="Image storage limit reached")
+    reservation = await env.DB.prepare(
+        "UPDATE users SET storage_bytes = storage_bytes + ? WHERE id = ? "
+        "AND storage_bytes + ? <= ? RETURNING storage_bytes"
+    ).bind(uploaded_bytes, user_id, uploaded_bytes, MAX_USER_IMAGE_BYTES).first()
+    if not reservation:
+        await env.DB.prepare("UPDATE storage_global SET bytes_used = MAX(0, bytes_used - ?) WHERE id = 1").bind(uploaded_bytes).run()
+        raise HTTPException(status_code=413, detail="Image storage limit reached")
+    now = datetime.now(timezone.utc).isoformat()
+    recent = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    try:
+        event = await env.DB.prepare(
+            "INSERT INTO image_upload_events (user_id, uploaded_at) "
+            "SELECT ?, ? WHERE (SELECT COUNT(*) FROM image_upload_events WHERE user_id = ? AND uploaded_at >= ?) < ? RETURNING id"
+        ).bind(user_id, now, user_id, recent, MAX_UPLOADS_PER_DAY).first()
+    except Exception:
+        await release_storage(request, user_id, uploaded_bytes)
+        raise
+    if not event:
+        await release_storage(request, user_id, uploaded_bytes)
+        raise HTTPException(status_code=429, detail="Daily image upload limit reached")
+    key = f"u/{user_id}/{kind}/{uuid4().hex}/{sha256(data).hexdigest()}{extension}"
+    try:
+        await env.IMAGES.put(key, Uint8Array.new(data), js_object({"httpMetadata": {"contentType": mime}}))
+        if thumb_data:
+            await env.IMAGES.put(thumbnail_key(key), Uint8Array.new(thumb_data),
+                                 js_object({"httpMetadata": {"contentType": thumb_mime}}))
+    except Exception:
+        await delete_image_objects(request, key)
+        await release_storage(request, user_id, uploaded_bytes)
+        raise
+    return key, uploaded_bytes
+
+
+async def authenticated_user(request: Request, authorization: str | None):
+    scheme, separator, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not separator or not token or len(token) > 256:
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    user = await request.scope["env"].DB.prepare(
+        """SELECT u.id, u.username, u.email, u.avatar_key, u.avatar_url, u.avatar_bytes,
+        u.gender, u.birthday, u.address, u.membership_type,
+        u.membership_started_at, u.membership_expires_at
+        FROM users u JOIN auth_sessions s ON s.user_id = u.id
+        WHERE s.token_hash = ? AND datetime(s.expires_at) > datetime('now')"""
+    ).bind(sha256(token.encode()).hexdigest()).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    return user
+
+
+def membership_result(user) -> dict:
+    expires = datetime.fromisoformat(user.membership_expires_at) if user.membership_expires_at else None
+    if expires and expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    plan = user.membership_type or "free"
+    premium = plan in {"quarterly", "yearly"} and bool(expires and expires > datetime.now(timezone.utc))
+    return {"plan": plan, "isPremium": premium, "status": "active" if premium else "inactive",
+            "startedAt": user.membership_started_at, "expiresAt": user.membership_expires_at,
+            "itemLimit": 300 if premium else 50, "photoLimitPerItem": 5 if premium else 1}
+
+
+class PasswordLogin(BaseModel):
+    email: str
+    password: str
+
+
+class PasswordRegister(PasswordLogin):
+    username: str | None = None
+
+
+@app.post("/api/auth/login")
+async def password_login(payload: PasswordLogin, request: Request) -> dict:
+    """Issue a D1-backed session only after checking the stored credentials."""
+    if not payload.email or not payload.password:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    user = await request.scope["env"].DB.prepare(
+        "SELECT id, username, email, password, avatar_key, avatar_url FROM users WHERE email = ?"
+    ).bind(payload.email.strip().lower()).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    db = request.scope["env"].DB
+    now = datetime.now(timezone.utc).isoformat()
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=15)).isoformat()
+    attempts = await db.prepare(
+        "INSERT INTO auth_login_limits (user_id, window_started_at, attempts) VALUES (?, ?, 1) "
+        "ON CONFLICT(user_id) DO UPDATE SET "
+        "attempts = CASE WHEN window_started_at < ? THEN 1 ELSE attempts + 1 END, "
+        "window_started_at = CASE WHEN window_started_at < ? THEN ? ELSE window_started_at END "
+        "RETURNING attempts"
+    ).bind(user.id, now, cutoff, cutoff, now).first()
+    if attempts.attempts > 10:
+        raise HTTPException(status_code=429, detail="Too many login attempts")
+    if not await verify_password(payload.password, user.password):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    await db.prepare("DELETE FROM auth_login_limits WHERE user_id = ?").bind(user.id).run()
+    token = token_urlsafe(32)
+    expires_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    await db.prepare(
+        "INSERT INTO auth_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)"
+    ).bind(sha256(token.encode()).hexdigest(), user.id, expires_at).run()
+    return {"id": user.id, "username": user.username, "email": user.email,
+            "avatarUrl": image_reference(user.avatar_key, user.avatar_url, "profile", str(user.id)).replace("/image/", "/avatar/") or None,
+            "token": token}
+
+
+@app.post("/api/auth/register")
+async def register(payload: PasswordRegister, request: Request) -> dict:
+    """Create synthetic local test accounts until verified signup is configured."""
+    email = payload.email.strip().lower()
+    env = request.scope["env"]
+    if getattr(env, "ALLOW_UNVERIFIED_REGISTRATION", "") != "local-testing-only" or not email.endswith("@example.invalid"):
+        raise HTTPException(status_code=503, detail="Verified registration is not configured")
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email) or len(email) > 254 or len(payload.password) < 12 or len(payload.password) > 128:
+        raise HTTPException(status_code=400, detail="Invalid registration details")
+    username = (payload.username or "Closet").strip()
+    if not username or len(username) > 80:
+        raise HTTPException(status_code=400, detail="Invalid registration details")
+    existing = await request.scope["env"].DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first()
+    if existing:
+        raise HTTPException(status_code=409, detail="Email already registered")
+    password_hash = await hash_password(payload.password)
+    db = request.scope["env"].DB
+    user_id = randbelow(2**53 - 1) + 1
+    await db.batch([
+        db.prepare("INSERT INTO users (id, username, email, password) VALUES (?, ?, ?, ?)").bind(
+            user_id, username, email, password_hash),
+        db.prepare("INSERT INTO settings (id, language) VALUES (?, 'en')").bind(user_id),
+    ])
+    return await password_login(payload, request)
+
+
+@app.post("/api/auth/logout")
+async def logout(request: Request, authorization: str | None = Header(default=None)) -> dict[str, bool]:
+    await authenticated_user(request, authorization)
+    token = authorization.partition(" ")[2]
+    await request.scope["env"].DB.prepare(
+        "DELETE FROM auth_sessions WHERE token_hash = ?"
+    ).bind(sha256(token.encode()).hexdigest()).run()
+    return {"ok": True}
+
+
+@app.get("/healthz")
+async def healthz() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/api/_probe/d1")
+async def d1_probe(request: Request) -> dict[str, bool]:
+    """Only check a local/staging D1 binding, without returning table data."""
+    env = request.scope["env"]
+    result = await env.DB.prepare("SELECT 1 AS ok").first()
+    return {"ok": bool(result and result.ok == 1)}
+
+
+@app.get("/api/data/summary")
+async def summary(request: Request, authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    counts = await request.scope["env"].DB.prepare(
+        """SELECT
+        (SELECT COUNT(*) FROM closet_items WHERE user_id = ?) AS total_items,
+        (SELECT COUNT(*) FROM marketplace_listings WHERE user_id = ?) AS listings,
+        (SELECT COUNT(*) FROM closet_items WHERE user_id = ? AND is_favorite = 1) +
+        (SELECT COUNT(*) FROM marketplace_favorites WHERE user_id = ?) AS favorites,
+        (SELECT language FROM settings WHERE id = ?) AS language"""
+    ).bind(user.id, user.id, user.id, user.id, user.id).first()
+    return {
+        "items": [], "marketplaceItems": [], "outfits": [], "messages": [],
+        "profile": {
+            "id": user.id, "username": user.username, "email": user.email,
+            "avatarUrl": image_reference(user.avatar_key, user.avatar_url, "profile", str(user.id)).replace("/image/", "/avatar/") or None,
+            "gender": user.gender, "birthday": user.birthday, "address": user.address,
+            "totalItems": counts.total_items, "listings": counts.listings, "favorites": counts.favorites,
+        },
+        "settings": {"language": counts.language or "en"},
+        "membership": membership_result(user),
+    }
+
+
+@app.get("/api/membership/me")
+async def membership_me(request: Request,
+                        authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    return membership_result(user)
+
+
+@app.get("/api/storage/me")
+async def storage_me(request: Request,
+                     authorization: str | None = Header(default=None)) -> dict[str, int]:
+    user = await authenticated_user(request, authorization)
+    usage = await request.scope["env"].DB.prepare(
+        "SELECT u.storage_bytes AS used_bytes, "
+        "(SELECT COUNT(*) FROM image_upload_events WHERE user_id = u.id AND uploaded_at >= ?) AS uploads_last_day "
+        "FROM users u WHERE u.id = ?"
+    ).bind((datetime.now(timezone.utc) - timedelta(days=1)).isoformat(), user.id).first()
+    return {"usedBytes": usage.used_bytes, "limitBytes": MAX_USER_IMAGE_BYTES,
+            "uploadsLastDay": usage.uploads_last_day, "uploadLimitPerDay": MAX_UPLOADS_PER_DAY}
+
+
+@app.get("/api/data/closet")
+async def closet_page(request: Request, limit: int = Query(default=30, ge=1, le=100),
+                      offset: int = Query(default=0, ge=0), authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    result = await request.scope["env"].DB.prepare(
+        """SELECT id, name, category, color, brand, image_key, image_url, price, currency,
+        is_favorite, season, purchase_date, wear_count, score FROM closet_items
+        WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"""
+    ).bind(user.id, limit + 1, offset).all()
+    rows = result_rows(result)
+    return {"items": [{
+        "id": row["id"], "name": row["name"], "category": row["category"],
+        "color": row["color"], "brand": row["brand"],
+        "image": image_reference(row["image_key"], row["image_url"], "items", row["id"]),
+        "price": row["price"], "currency": row["currency"],
+        "isFavorite": bool(row["is_favorite"]), "season": row["season"],
+        "purchaseDate": row["purchase_date"], "wearCount": row["wear_count"], "score": row["score"],
+    } for row in rows[:limit]], "hasMore": len(rows) > limit}
+
+
+class ItemCreate(BaseModel):
+    name: str
+    category: str
+    color: str
+    season: str
+    purchase_date: str
+    price: float
+    currency: str
+    image: str | None = None
+    thumbnail: str | None = None
+
+
+class ItemUpdate(ItemCreate):
+    wear_count: int | None = None
+
+
+def validate_item(payload: ItemCreate) -> None:
+    if (len(payload.name) > 120 or len(payload.category) > 80 or
+        len(payload.color) > 80 or
+        len(payload.season) > 80 or len(payload.purchase_date) > 32 or
+        not 0 <= payload.price <= 100_000_000 or not payload.currency.strip() or len(payload.currency) > 8):
+        raise HTTPException(status_code=400, detail="Invalid item")
+
+
+@app.get("/api/items/{item_id}")
+async def get_item(item_id: str, request: Request,
+                   authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    row = await request.scope["env"].DB.prepare(
+        "SELECT * FROM closet_items WHERE id = ? AND user_id = ?"
+    ).bind(item_id, user.id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Item not found")
+    return item_result(row)
+
+
+@app.post("/api/items")
+async def create_item(payload: ItemCreate, request: Request,
+                      authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    validate_item(payload)
+    db = request.scope["env"].DB
+    membership = membership_result(user)
+    item_limit = membership["itemLimit"]
+    count = await db.prepare("SELECT COUNT(*) AS n FROM closet_items WHERE user_id = ?").bind(user.id).first()
+    if count.n >= item_limit:
+        raise HTTPException(status_code=429, detail="Item limit reached")
+    image_key = None
+    image_url = DEFAULT_ITEM_IMAGE
+    image_bytes = 0
+    if payload.image and payload.image.startswith("data:"):
+        image_key, image_bytes = await store_image(request, payload.image, user.id, "images", payload.thumbnail)
+        image_url = None
+    elif payload.image:
+        if not payload.image.startswith("https://") or len(payload.image) > 2048:
+            raise HTTPException(status_code=400, detail="Invalid image")
+        image_url = payload.image
+    item_id = uuid4().hex[:8]
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        row = await db.prepare(
+            "INSERT INTO closet_items (id,user_id,name,category,color,brand,image_key,image_url,image_bytes,price,currency,is_favorite,season,purchase_date,wear_count,score,created_at) "
+            "SELECT ?,?,?,?,?,?,?,?,?,?,?,0,?,?,0,NULL,? WHERE (SELECT COUNT(*) FROM closet_items WHERE user_id = ?) < ? RETURNING *"
+        ).bind(item_id, user.id, payload.name.strip(), payload.category, payload.color, None,
+               image_key, image_url, image_bytes, payload.price, payload.currency, payload.season,
+               payload.purchase_date, now, user.id, item_limit).first()
+        if not row:
+            raise HTTPException(status_code=429, detail="Item limit reached")
+    except Exception:
+        if image_key:
+            await delete_image_objects(request, image_key)
+            await release_storage(request, user.id, image_bytes)
+        raise
+    return item_result(row)
+
+
+@app.delete("/api/items/{item_id}")
+async def delete_item(item_id: str, request: Request,
+                      authorization: str | None = Header(default=None)) -> dict[str, bool]:
+    user = await authenticated_user(request, authorization)
+    db = request.scope["env"].DB
+    row = await db.prepare("SELECT image_key, image_bytes FROM closet_items WHERE id = ? AND user_id = ?").bind(
+        item_id, user.id
+    ).first()
+    if not row:
+        return {"ok": True}
+    await db.batch([
+        db.prepare("DELETE FROM marketplace_listings WHERE item_id = ? AND user_id = ?").bind(item_id, user.id),
+        db.prepare("DELETE FROM closet_items WHERE id = ? AND user_id = ?").bind(item_id, user.id),
+    ])
+    if row and row.image_key and hasattr(request.scope["env"], "IMAGES"):
+        await delete_image_objects(request, row.image_key)
+        await release_storage(request, user.id, row.image_bytes)
+    return {"ok": True}
+
+
+@app.put("/api/items/{item_id}")
+async def update_item(item_id: str, payload: ItemUpdate, request: Request,
+                      authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    validate_item(payload)
+    db = request.scope["env"].DB
+    current = await db.prepare("SELECT * FROM closet_items WHERE id = ? AND user_id = ?").bind(item_id, user.id).first()
+    if not current:
+        raise HTTPException(status_code=404, detail="Item not found")
+    if payload.wear_count is not None and payload.wear_count < 0:
+        raise HTTPException(status_code=400, detail="Invalid wear count")
+    image_key, image_url, image_bytes = current.image_key, current.image_url, current.image_bytes
+    old_key = image_key
+    if payload.image and payload.image.startswith("data:"):
+        image_key, image_bytes = await store_image(request, payload.image, user.id, "images", payload.thumbnail)
+        image_url = None
+    elif payload.image and payload.image != image_reference(current.image_key, current.image_url, "items", item_id):
+        if not payload.image.startswith("https://") or len(payload.image) > 2048:
+            raise HTTPException(status_code=400, detail="Invalid image")
+        image_key, image_url, image_bytes = None, payload.image, 0
+    try:
+        await db.batch([
+            db.prepare("UPDATE closet_items SET name=?,category=?,color=?,image_key=?,image_url=?,image_bytes=?,price=?,currency=?,season=?,purchase_date=?,wear_count=? WHERE id=? AND user_id=?").bind(
+                payload.name.strip(), payload.category, payload.color, image_key, image_url, image_bytes,
+                payload.price, payload.currency, payload.season, payload.purchase_date,
+                payload.wear_count if payload.wear_count is not None else current.wear_count,
+                item_id, user.id),
+            db.prepare("UPDATE marketplace_listings SET name=?,category=?,color=?,image_key=?,image_url=?,season=? WHERE item_id=? AND user_id=?").bind(
+                payload.name.strip(), payload.category, payload.color, image_key, image_url,
+                payload.season, item_id, user.id),
+        ])
+    except Exception:
+        if image_key and image_key != old_key:
+            await delete_image_objects(request, image_key)
+            await release_storage(request, user.id, image_bytes)
+        raise
+    if old_key and old_key != image_key:
+        await delete_image_objects(request, old_key)
+        await release_storage(request, user.id, current.image_bytes)
+    row = await db.prepare("SELECT * FROM closet_items WHERE id = ? AND user_id = ?").bind(item_id, user.id).first()
+    return item_result(row)
+
+
+@app.post("/api/items/{item_id}/wear")
+async def mark_item_worn(item_id: str, request: Request,
+                         authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    row = await request.scope["env"].DB.prepare(
+        "UPDATE closet_items SET wear_count = wear_count + 1 WHERE id = ? AND user_id = ? RETURNING *"
+    ).bind(item_id, user.id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Item not found")
+    return item_result(row)
+
+
+class ScorePayload(BaseModel):
+    score: int
+
+
+@app.post("/api/items/{item_id}/score")
+async def score_item(item_id: str, payload: ScorePayload, request: Request,
+                     authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    if payload.score not in {0, 30, 60, 80, 100}:
+        raise HTTPException(status_code=400, detail="Unsupported score")
+    row = await request.scope["env"].DB.prepare(
+        "UPDATE closet_items SET score = ? WHERE id = ? AND user_id = ? RETURNING *"
+    ).bind(payload.score, item_id, user.id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Item not found")
+    return item_result(row)
+
+
+@app.get("/api/data/marketplace")
+async def marketplace_page(request: Request, limit: int = Query(default=30, ge=1, le=100),
+                           offset: int = Query(default=0, ge=0), authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    result = await request.scope["env"].DB.prepare(
+        """SELECT l.id, l.item_id, l.user_id, l.name, l.category, l.color, l.brand,
+        l.image_key, l.image_url, l.price, l.currency, l.seller, l.condition_label,
+        l.distance_label, l.season, l.is_nearby,
+        (mf.user_id IS NOT NULL) AS viewer_is_favorite
+        FROM marketplace_listings l LEFT JOIN marketplace_favorites mf
+        ON mf.listing_id = l.id AND mf.user_id = ?
+        ORDER BY l.created_at DESC, l.id DESC LIMIT ? OFFSET ?"""
+    ).bind(user.id, limit + 1, offset).all()
+    rows = result_rows(result)
+    return {"items": [{
+        "id": row["id"], "itemId": row["item_id"], "ownerUserId": row["user_id"],
+        "name": row["name"], "category": row["category"], "color": row["color"],
+        "brand": row["brand"],
+        "image": image_reference(row["image_key"], row["image_url"], "marketplace", row["id"]),
+        "price": row["price"], "currency": row["currency"], "seller": row["seller"],
+        "condition": row["condition_label"], "distance": row["distance_label"],
+        "season": row["season"], "isFavorite": bool(row["viewer_is_favorite"]),
+        "isNearby": bool(row["is_nearby"]),
+    } for row in rows[:limit]], "hasMore": len(rows) > limit}
+
+
+async def listing_for_user(db, listing_id: str, user_id: int):
+    row = await db.prepare(
+        "SELECT l.*, (mf.user_id IS NOT NULL) AS viewer_is_favorite, "
+        "COALESCE(i.purchase_date, '') AS purchase_date, COALESCE(i.wear_count, 0) AS wear_count "
+        "FROM marketplace_listings l LEFT JOIN closet_items i ON i.id = l.item_id "
+        "LEFT JOIN marketplace_favorites mf ON mf.listing_id = l.id AND mf.user_id = ? "
+        "WHERE l.id = ?"
+    ).bind(user_id, listing_id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    return row
+
+
+class SellPayload(BaseModel):
+    price: float
+    currency: str
+
+
+@app.post("/api/items/{item_id}/sell")
+async def sell_item(item_id: str, payload: SellPayload, request: Request,
+                    authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    if not 0 <= payload.price <= 100_000_000 or not payload.currency.strip() or len(payload.currency) > 8:
+        raise HTTPException(status_code=400, detail="Invalid listing")
+    db = request.scope["env"].DB
+    item = await db.prepare("SELECT * FROM closet_items WHERE id = ? AND user_id = ?").bind(item_id, user.id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+    existing = await db.prepare("SELECT id FROM marketplace_listings WHERE item_id = ? AND user_id = ?").bind(item_id, user.id).first()
+    if existing:
+        listing_id = existing.id
+        await db.prepare("UPDATE marketplace_listings SET price = ?, currency = ?, seller = ? WHERE id = ? AND user_id = ?").bind(
+            payload.price, payload.currency, user.username, listing_id, user.id
+        ).run()
+    else:
+        listing_id = "m_" + uuid4().hex[:8]
+        await db.prepare(
+            "INSERT INTO marketplace_listings (id,user_id,item_id,name,category,color,brand,image_key,image_url,price,currency,seller,condition_label,distance_label,season,is_favorite,is_nearby,created_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,?)"
+        ).bind(listing_id, user.id, item_id, item.name, item.category, item.color, item.brand,
+               item.image_key, item.image_url, payload.price, payload.currency, user.username,
+               "Good", "0.8 km", item.season, datetime.now(timezone.utc).isoformat()).run()
+    return listing_result(await listing_for_user(db, listing_id, user.id))
+
+
+@app.get("/api/marketplace/{listing_id}")
+async def get_marketplace_listing(listing_id: str, request: Request,
+                                  authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    listing = await listing_for_user(request.scope["env"].DB, listing_id, user.id)
+    result = listing_result(listing)
+    result.update({"purchaseDate": listing.purchase_date, "wearCount": listing.wear_count})
+    return result
+
+
+@app.post("/api/marketplace/{listing_id}/favorite")
+async def toggle_marketplace_favorite(listing_id: str, request: Request,
+                                      authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    db = request.scope["env"].DB
+    listing = await listing_for_user(db, listing_id, user.id)
+    if listing.viewer_is_favorite:
+        await db.prepare("DELETE FROM marketplace_favorites WHERE user_id = ? AND listing_id = ?").bind(user.id, listing_id).run()
+    else:
+        await db.prepare("INSERT INTO marketplace_favorites (user_id, listing_id, created_at) VALUES (?, ?, ?)").bind(
+            user.id, listing_id, datetime.now(timezone.utc).isoformat()).run()
+    return listing_result(await listing_for_user(db, listing_id, user.id))
+
+
+def marketplace_message(row) -> dict:
+    return {"id": str(row["id"]), "listingId": row["listing_id"], "authorUserId": row["user_id"],
+            "authorName": row["username"], "text": row["text"], "createdAt": row["created_at"]}
+
+
+@app.get("/api/marketplace/{listing_id}/messages")
+async def get_marketplace_messages(listing_id: str, request: Request,
+                                   authorization: str | None = Header(default=None)) -> list[dict]:
+    user = await authenticated_user(request, authorization)
+    db = request.scope["env"].DB
+    await listing_for_user(db, listing_id, user.id)
+    rows = result_rows(await db.prepare(
+        "SELECT m.*, u.username FROM marketplace_messages m JOIN users u ON u.id = m.user_id "
+        "WHERE m.listing_id = ? ORDER BY m.id ASC"
+    ).bind(listing_id).all())
+    return [marketplace_message(row) for row in rows]
+
+
+class MarketplaceMessageCreate(BaseModel):
+    text: str
+
+
+@app.post("/api/marketplace/{listing_id}/messages")
+async def create_marketplace_message(listing_id: str, payload: MarketplaceMessageCreate,
+                                     request: Request, authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    text = payload.text.strip()
+    if not text or len(text) > 4000:
+        raise HTTPException(status_code=400, detail="Invalid message")
+    db = request.scope["env"].DB
+    await listing_for_user(db, listing_id, user.id)
+    now = datetime.now(timezone.utc).isoformat()
+    row = await db.prepare(
+        "INSERT INTO marketplace_messages (listing_id,user_id,text,created_at) VALUES (?,?,?,?) RETURNING id"
+    ).bind(listing_id, user.id, text, now).first()
+    return {"id": str(row.id), "listingId": listing_id, "authorUserId": user.id,
+            "authorName": user.username, "text": text, "createdAt": now}
+
+
+@app.get("/api/data/outfits")
+async def outfits(request: Request, authorization: str | None = Header(default=None)) -> list[dict]:
+    user = await authenticated_user(request, authorization)
+    env = request.scope["env"]
+    outfit_rows = result_rows(await env.DB.prepare(
+        "SELECT id, name, created_date FROM outfits WHERE user_id = ? ORDER BY created_at DESC"
+    ).bind(user.id).all())
+    if not outfit_rows:
+        return []
+    members = result_rows(await env.DB.prepare(
+        """SELECT oi.outfit_id, oi.item_id FROM outfit_items oi
+        JOIN outfits o ON o.id = oi.outfit_id WHERE o.user_id = ? ORDER BY oi.id ASC"""
+    ).bind(user.id).all())
+    by_outfit: dict[str, list[str]] = {}
+    for member in members:
+        by_outfit.setdefault(member["outfit_id"], []).append(member["item_id"])
+    return [{"id": row["id"], "name": row["name"], "itemIds": by_outfit.get(row["id"], []),
+             "createdDate": row["created_date"]} for row in outfit_rows]
+
+
+@app.get("/api/data/messages")
+async def messages(request: Request, authorization: str | None = Header(default=None)) -> list[dict]:
+    user = await authenticated_user(request, authorization)
+    rows = result_rows(await request.scope["env"].DB.prepare(
+        "SELECT id, text, sender, created_at FROM chat_messages WHERE user_id = ? ORDER BY id ASC"
+    ).bind(user.id).all())
+    return [{"id": str(row["id"]), "text": row["text"], "sender": row["sender"],
+             "createdAt": row["created_at"]} for row in rows]
+
+
+@app.get("/api/bootstrap")
+async def legacy_bootstrap(request: Request,
+                           authorization: str | None = Header(default=None)) -> dict:
+    """Preserve the legacy full-data contract for older clients only."""
+    await authenticated_user(request, authorization)
+    data = await summary(request, authorization)
+    closet = await closet_page(request, limit=100, offset=0, authorization=authorization)
+    market = await marketplace_page(request, limit=100, offset=0, authorization=authorization)
+    data["items"] = closet["items"]
+    data["marketplaceItems"] = market["items"]
+    offset = 100
+    while closet["hasMore"]:
+        closet = await closet_page(request, limit=100, offset=offset, authorization=authorization)
+        data["items"].extend(closet["items"])
+        offset += 100
+    offset = 100
+    while market["hasMore"]:
+        market = await marketplace_page(request, limit=100, offset=offset, authorization=authorization)
+        data["marketplaceItems"].extend(market["items"])
+        offset += 100
+    data["outfits"] = await outfits(request, authorization)
+    data["messages"] = await messages(request, authorization)
+    return data
+
+
+class LanguageUpdate(BaseModel):
+    language: str
+
+
+@app.put("/api/settings/language")
+async def update_language(payload: LanguageUpdate, request: Request,
+                          authorization: str | None = Header(default=None)) -> dict[str, str]:
+    user = await authenticated_user(request, authorization)
+    if payload.language not in {"en", "zh", "ja"}:
+        raise HTTPException(status_code=400, detail="Unsupported language")
+    await request.scope["env"].DB.prepare(
+        "INSERT INTO settings (id, language) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET language = excluded.language"
+    ).bind(user.id, payload.language).run()
+    return {"language": payload.language}
+
+
+class ChatMessageCreate(BaseModel):
+    text: str
+    sender: str
+
+
+@app.post("/api/chat/messages")
+async def create_chat_message(payload: ChatMessageCreate, request: Request,
+                              authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    text = payload.text.strip()
+    if not text or len(text) > 4000 or payload.sender not in {"me", "them"}:
+        raise HTTPException(status_code=400, detail="Invalid message")
+    now = datetime.now(timezone.utc).isoformat()
+    row = await request.scope["env"].DB.prepare(
+        "INSERT INTO chat_messages (user_id, text, sender, created_at) VALUES (?, ?, ?, ?) RETURNING id"
+    ).bind(user.id, text, payload.sender, now).first()
+    return {"id": str(row.id), "text": text, "sender": payload.sender, "createdAt": now}
+
+
+class ProfileUpdate(BaseModel):
+    username: str | None = None
+    gender: str | None = None
+    birthday: str | None = None
+    address: str | None = None
+
+
+def profile_result(user) -> dict:
+    return {"id": user.id, "username": user.username, "email": user.email,
+            "avatarUrl": image_reference(user.avatar_key, user.avatar_url, "profile", str(user.id)).replace("/image/", "/avatar/") or None,
+            "gender": user.gender, "birthday": user.birthday, "address": user.address}
+
+
+@app.put("/api/profile")
+async def update_profile(payload: ProfileUpdate, request: Request,
+                         authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    username = payload.username.strip() if payload.username is not None else user.username
+    if not username or len(username) > 80 or any(value is not None and len(value) > 500 for value in (payload.gender, payload.birthday, payload.address)):
+        raise HTTPException(status_code=400, detail="Invalid profile")
+    updated = await request.scope["env"].DB.prepare(
+        "UPDATE users SET username = ?, gender = ?, birthday = ?, address = ? WHERE id = ? "
+        "RETURNING id, username, email, avatar_key, avatar_url, gender, birthday, address"
+    ).bind(username, payload.gender if payload.gender is not None else user.gender,
+           payload.birthday if payload.birthday is not None else user.birthday,
+           payload.address if payload.address is not None else user.address, user.id).first()
+    return profile_result(updated)
+
+
+class AvatarUpdate(BaseModel):
+    avatarUrl: str | None = None
+    avatar_url: str | None = None
+    thumbnail: str | None = None
+
+
+@app.put("/api/profile/avatar")
+async def update_avatar(payload: AvatarUpdate, request: Request,
+                        authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    value = payload.avatarUrl if payload.avatarUrl is not None else payload.avatar_url
+    old_key = user.avatar_key
+    new_key = None
+    avatar_bytes = 0
+    if value:
+        if not value.startswith("data:"):
+            raise HTTPException(status_code=400, detail="Invalid avatar")
+        new_key, avatar_bytes = await store_image(request, value, user.id, "avatars", payload.thumbnail)
+    try:
+        updated = await request.scope["env"].DB.prepare(
+            "UPDATE users SET avatar_key = ?, avatar_url = NULL, avatar_bytes = ? WHERE id = ? "
+            "RETURNING id, username, email, avatar_key, avatar_url, gender, birthday, address"
+        ).bind(new_key, avatar_bytes, user.id).first()
+    except Exception:
+        if new_key:
+            await delete_image_objects(request, new_key)
+            await release_storage(request, user.id, avatar_bytes)
+        raise
+    if old_key and old_key != new_key:
+        await delete_image_objects(request, old_key)
+        await release_storage(request, user.id, user.avatar_bytes)
+    return profile_result(updated)
+
+
+class OutfitCreate(BaseModel):
+    name: str
+    item_ids: list[str]
+
+
+@app.post("/api/outfits")
+async def create_outfit(payload: OutfitCreate, request: Request,
+                        authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    name = payload.name.strip()
+    ids = list(dict.fromkeys(payload.item_ids))
+    if not name or len(name) > 100 or not ids or len(ids) > 30:
+        raise HTTPException(status_code=400, detail="Invalid outfit")
+    db = request.scope["env"].DB
+    owned = result_rows(await db.prepare(
+        f"SELECT id FROM closet_items WHERE user_id = ? AND id IN ({','.join('?' for _ in ids)})"
+    ).bind(user.id, *ids).all())
+    if len(owned) != len(ids):
+        raise HTTPException(status_code=400, detail="Outfit contains an unowned item")
+    outfit_id = uuid4().hex[:8]
+    now = datetime.now(timezone.utc).isoformat()
+    statements = [db.prepare(
+        "INSERT INTO outfits (id, user_id, name, created_date, created_at) VALUES (?, ?, ?, ?, ?)"
+    ).bind(outfit_id, user.id, name, now[:10], now)]
+    for item_id in ids:
+        statements.append(db.prepare("INSERT INTO outfit_items (outfit_id, item_id) VALUES (?, ?)").bind(outfit_id, item_id))
+    await db.batch(statements)
+    return {"id": outfit_id, "name": name, "itemIds": ids, "createdDate": now[:10]}
+
+
+@app.delete("/api/outfits/{outfit_id}")
+async def delete_outfit(outfit_id: str, request: Request,
+                        authorization: str | None = Header(default=None)) -> dict[str, bool]:
+    user = await authenticated_user(request, authorization)
+    await request.scope["env"].DB.prepare("DELETE FROM outfits WHERE id = ? AND user_id = ?").bind(outfit_id, user.id).run()
+    return {"ok": True}
+
+
+@app.get("/api/_probe/items/{item_id}/image")
+async def private_image_probe(item_id: str, request: Request, authorization: str | None = Header(default=None)) -> Response:
+    """Exercise D1 authorization and private R2 access using synthetic staging rows."""
+    user = await authenticated_user(request, authorization)
+    env = request.scope["env"]
+    row = await env.DB.prepare(
+        "SELECT image_key FROM closet_items WHERE id = ? AND user_id = ?"
+    ).bind(item_id, user.id).first()
+    if not row or not row.image_key:
+        raise HTTPException(status_code=404, detail="Image not found")
+    if not hasattr(env, "IMAGES"):
+        raise HTTPException(status_code=503, detail="Image storage is not configured")
+    obj = await env.IMAGES.get(row.image_key)
+    if obj is None:
+        raise HTTPException(status_code=404, detail="Image not found")
+    return await image_response(obj)
+
+
+async def image_response(obj) -> Response:
+    body = await obj.arrayBuffer()
+    content_type = obj.httpMetadata.contentType if obj.httpMetadata and obj.httpMetadata.contentType else "image/webp"
+    return Response(content=bytes(body), media_type=content_type, headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"
+    })
+
+
+def checked_key(key: str | None, version: str) -> str:
+    if not key or len(version) != 32 or not all(char in "0123456789abcdef" for char in version):
+        raise HTTPException(status_code=404, detail="Image not found")
+    fingerprint = key.rsplit("/", 1)[-1].split(".", 1)[0]
+    if len(fingerprint) != 64 or not compare_digest(fingerprint[:32], version):
+        raise HTTPException(status_code=404, detail="Image not found")
+    return key
+
+
+async def r2_image(request: Request, key: str, thumbnail: bool) -> Response:
+    env = request.scope["env"]
+    if not hasattr(env, "IMAGES"):
+        raise HTTPException(status_code=503, detail="Image storage is not configured")
+    if thumbnail:
+        thumb_key = key.replace("/images/", "/images-thumb/").replace("/avatars/", "/avatars-thumb/")
+        obj = await env.IMAGES.get(thumb_key)
+        if obj is not None:
+            return await image_response(obj)
+    obj = await env.IMAGES.get(key)
+    if obj is None:
+        raise HTTPException(status_code=404, detail="Image not found")
+    return await image_response(obj)
+
+
+@app.get("/api/items/{item_id}/image/{version}")
+async def item_image(item_id: str, version: str, request: Request,
+                     thumbnail: bool = Query(default=False), authorization: str | None = Header(default=None)) -> Response:
+    user = await authenticated_user(request, authorization)
+    row = await request.scope["env"].DB.prepare(
+        "SELECT image_key FROM closet_items WHERE id = ? AND user_id = ?"
+    ).bind(item_id, user.id).first()
+    return await r2_image(request, checked_key(row.image_key if row else None, version), thumbnail)
+
+
+@app.get("/api/marketplace/{listing_id}/image/{version}")
+async def listing_image(listing_id: str, version: str, request: Request,
+                        thumbnail: bool = Query(default=False), authorization: str | None = Header(default=None)) -> Response:
+    await authenticated_user(request, authorization)
+    row = await request.scope["env"].DB.prepare(
+        "SELECT image_key FROM marketplace_listings WHERE id = ?"
+    ).bind(listing_id).first()
+    return await r2_image(request, checked_key(row.image_key if row else None, version), thumbnail)
+
+
+@app.get("/api/profile/{user_id}/avatar/{version}")
+async def avatar_image(user_id: int, version: str, request: Request,
+                       authorization: str | None = Header(default=None)) -> Response:
+    user = await authenticated_user(request, authorization)
+    if user.id != user_id:
+        raise HTTPException(status_code=404, detail="Image not found")
+    return await r2_image(request, checked_key(user.avatar_key, version), False)

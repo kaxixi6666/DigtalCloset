@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState, type ImgHTMLAttributes } from "react";
 import { resolveApiUrl } from "../../api";
-import { getAuthUserEmail } from "../../auth";
+import { getAuthToken } from "../../auth";
 
 const imageCache = new Map<string, Promise<string>>();
 let cacheOwner: string | null = null;
 
-function loadImage(src: string, email: string, thumbnail: boolean): Promise<string> {
-  if (cacheOwner !== email) {
+function loadImage(src: string, token: string, thumbnail: boolean): Promise<string> {
+  if (cacheOwner !== token) {
     for (const pending of imageCache.values()) {
       void pending.then((url) => URL.revokeObjectURL(url)).catch(() => {});
     }
     imageCache.clear();
-    cacheOwner = email;
+    cacheOwner = token;
   }
   const cacheKey = `${src}:${thumbnail}`;
   const existing = imageCache.get(cacheKey);
   if (existing) return existing;
-  const loading = fetch(`${resolveApiUrl(src)}${thumbnail ? "?thumbnail=true" : ""}`, {
-    headers: { "X-Closet-User-Email": email },
+  const imageUrl = src.startsWith("/api/") ? resolveApiUrl(src) : src;
+  const isAvatar = /\/api\/profile\/\d+\/avatar\/[a-f0-9]{32}$/.test(imageUrl);
+  const loading = fetch(`${imageUrl}${thumbnail && !isAvatar ? "?thumbnail=true" : ""}`, {
+    headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
   }).then(async (response) => {
     if (!response.ok) throw new Error(`Image request failed: ${response.status}`);
@@ -35,7 +37,10 @@ export function ProtectedImage({ src, loading = "lazy", thumbnail = true, ...pro
   const imageRef = useRef<HTMLImageElement>(null);
   const [visible, setVisible] = useState(false);
   const [resolvedImage, setResolvedImage] = useState<{ source: string; owner: string; thumbnail: boolean; url: string } | null>(null);
-  const protectedSrc = typeof src === "string" && /^\/api\/(items|marketplace)\/[^/]+\/image\/[a-f0-9]{32}$/.test(src);
+  const protectedSrc = typeof src === "string" && (
+    /^\/api\/(items|marketplace)\/[^/]+\/image\/[a-f0-9]{32}$/.test(src)
+    || (src.startsWith(resolveApiUrl("/api/profile/")) && /^\/api\/profile\/\d+\/avatar\/[a-f0-9]{32}$/.test(src.slice(resolveApiUrl("").length)))
+  );
 
   useEffect(() => {
     if (!protectedSrc) return;
@@ -57,15 +62,15 @@ export function ProtectedImage({ src, loading = "lazy", thumbnail = true, ...pro
 
   useEffect(() => {
     if (!protectedSrc || !visible || !src) return;
-    const email = getAuthUserEmail();
-    if (!email) return;
+    const token = getAuthToken();
+    if (!token) return;
     let cancelled = false;
-    void loadImage(src, email, thumbnail).then((url) => {
-      if (!cancelled && getAuthUserEmail() === email) setResolvedImage({ source: src, owner: email, thumbnail, url });
+    void loadImage(src, token, thumbnail).then((url) => {
+      if (!cancelled && getAuthToken() === token) setResolvedImage({ source: src, owner: token, thumbnail, url });
     }).catch(() => {});
     return () => { cancelled = true; };
   }, [protectedSrc, src, thumbnail, visible]);
 
-  const imageUrl = resolvedImage?.source === src && resolvedImage.owner === getAuthUserEmail() && resolvedImage.thumbnail === thumbnail ? resolvedImage.url : undefined;
+  const imageUrl = resolvedImage?.source === src && resolvedImage.owner === getAuthToken() && resolvedImage.thumbnail === thumbnail ? resolvedImage.url : undefined;
   return <img ref={imageRef} src={protectedSrc ? imageUrl : src} loading={loading} {...props} />;
 }

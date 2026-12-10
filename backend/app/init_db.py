@@ -38,6 +38,17 @@ def init_db() -> None:
         execute(
             connection,
             """
+            CREATE TABLE IF NOT EXISTS auth_sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+                expires_at TIMESTAMPTZ NOT NULL
+            )
+            """,
+        )
+        execute(connection, "CREATE INDEX IF NOT EXISTS auth_sessions_user_id_idx ON auth_sessions (user_id)")
+        execute(
+            connection,
+            """
             CREATE TABLE IF NOT EXISTS settings (
                 id INTEGER PRIMARY KEY,
                 language TEXT NOT NULL

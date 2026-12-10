@@ -4,6 +4,7 @@ import { ProfileScreen } from "./ProfileScreen";
 
 const navigateMock = vi.fn();
 const clearAuthSessionMock = vi.fn();
+const logoutMock = vi.fn().mockResolvedValue({ ok: true });
 const toastSuccessMock = vi.fn();
 const toastErrorMock = vi.fn();
 let profileUsername = "Maya Chen";
@@ -22,6 +23,7 @@ vi.mock("sonner", () => ({
 vi.mock("../../auth", () => ({
   clearAuthSession: () => clearAuthSessionMock(),
 }));
+vi.mock("../../api", () => ({ api: { logout: () => logoutMock() } }));
 
 vi.mock("../../app-data", () => ({
   useAppData: () => ({
@@ -134,7 +136,8 @@ describe("ProfileScreen", () => {
     expect(toastSuccessMock).toHaveBeenCalledWith("App link copied.");
 
     fireEvent.click(screen.getByRole("button", { name: "Log out" }));
-    expect(clearAuthSessionMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(clearAuthSessionMock).toHaveBeenCalledTimes(1));
+    expect(logoutMock).toHaveBeenCalledTimes(1);
     expect(navigateMock).toHaveBeenCalledWith("/login");
   });
 

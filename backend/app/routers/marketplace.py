@@ -15,9 +15,9 @@ router = APIRouter()
 
 
 @router.get("/api/marketplace/{listing_id}/image/{version}")
-def get_marketplace_image(listing_id: str, version: str, thumbnail: bool = Query(default=False), x_closet_user_email: str | None = Header(default=None)) -> Response:
+def get_marketplace_image(listing_id: str, version: str, thumbnail: bool = Query(default=False), authorization: str | None = Header(default=None)) -> Response:
     with get_db() as connection:
-        user = auth_service.require_user(connection, x_closet_user_email)
+        user = auth_service.require_user(connection, authorization)
         return stored_image(connection, "marketplace", listing_id, version, user["id"], thumbnail)
 
 
@@ -26,26 +26,26 @@ class MarketplaceMessageCreate(BaseModel):
 
 
 @router.post("/api/marketplace/{listing_id}/favorite")
-def toggle_marketplace_favorite(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+def toggle_marketplace_favorite(listing_id: str, authorization: str | None = Header(default=None)) -> dict[str, Any]:
     """Toggle the authenticated user's favorite state for a marketplace listing."""
     with get_db() as connection:
-        user = auth_service.require_user(connection, x_closet_user_email)
+        user = auth_service.require_user(connection, authorization)
         return marketplace_service.toggle_marketplace_favorite(connection, user, listing_id)
 
 
 @router.get("/api/marketplace/{listing_id}")
-def get_marketplace_listing(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+def get_marketplace_listing(listing_id: str, authorization: str | None = Header(default=None)) -> dict[str, Any]:
     """Return marketplace listing details as viewed by the authenticated user."""
     with get_db() as connection:
-        user = auth_service.require_user(connection, x_closet_user_email)
+        user = auth_service.require_user(connection, authorization)
         return marketplace_service.get_marketplace_listing(connection, user, listing_id)
 
 
 @router.get("/api/marketplace/{listing_id}/messages")
-def get_marketplace_messages(listing_id: str, x_closet_user_email: str | None = Header(default=None)) -> list[dict[str, Any]]:
+def get_marketplace_messages(listing_id: str, authorization: str | None = Header(default=None)) -> list[dict[str, Any]]:
     """Return all messages for an existing marketplace listing."""
     with get_db() as connection:
-        auth_service.require_user(connection, x_closet_user_email)
+        auth_service.require_user(connection, authorization)
         return marketplace_service.get_marketplace_messages(connection, listing_id)
 
 
@@ -53,9 +53,9 @@ def get_marketplace_messages(listing_id: str, x_closet_user_email: str | None = 
 def create_marketplace_message(
     listing_id: str,
     payload: MarketplaceMessageCreate,
-    x_closet_user_email: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
     """Create a message on a marketplace listing from the authenticated user."""
     with get_db() as connection:
-        user = auth_service.require_user(connection, x_closet_user_email)
+        user = auth_service.require_user(connection, authorization)
         return marketplace_service.create_marketplace_message(connection, user, listing_id, payload.text)

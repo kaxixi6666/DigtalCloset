@@ -89,3 +89,10 @@ This document defines the rules AI agents must follow when working on the Digita
 - Cache data where appropriate without compromising data privacy.
 - Measure performance before and after optimization.
 - Never sacrifice security or correctness for performance.
+
+## Cloudflare migration branch
+
+- The Cloudflare environment starts empty. Do not copy existing PostgreSQL users, business records, or images into D1 or R2.
+- Treat `cloudflare/migrations/` as explicit schema migrations; never auto-run the old PostgreSQL startup initializer in a Worker.
+- Use D1 parameter binding and verified session identity for every private read and write. Keep R2 buckets private and check database ownership before serving an object.
+- Cloudflare staging and production are separate from the legacy rollback services. Do not activate R2 billing, deploy to production, switch traffic, or delete legacy resources without the user's explicit authorization.

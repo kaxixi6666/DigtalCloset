@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 import { dataUrlToCompressedImage, fileToCompressedDataUrl } from "../items/item-image";
+import { ProtectedImage } from "../items/ProtectedImage";
 import { displayProfileName, editableProfileName } from "./profile-name";
 
 /** Renders profile editing, avatar upload, and native photo selection controls. */
@@ -152,7 +153,7 @@ export function ProfileEditScreen() {
         <div className="flex flex-col items-center">
           <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-full bg-[#dce7f2] text-4xl font-bold text-stone-900">
             {avatarImage ? (
-              <img src={avatarImage} alt={profileName} className="h-full w-full object-cover" />
+              <ProtectedImage src={avatarImage} alt={profileName} className="h-full w-full object-cover" />
             ) : (
               profileInitial
             )}

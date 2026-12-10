@@ -1,0 +1,34 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "digitalcloset-staging",
+  "main": "src/main.py",
+  "compatibility_date": "2026-12-09",
+  "compatibility_flags": [
+    "python_workers"
+  ],
+  "assets": {
+    "directory": "../frontend/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*",
+      "/healthz",
+      "/docs",
+      "/openapi.json"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "digitalcloset-staging",
+      "migrations_dir": "migrations",
+      "database_id": "e5a7ca1e-5e31-43e1-ad6d-d6399102e8be"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "IMAGES",
+      "bucket_name": "digitalcloset-staging-private"
+    }
+  ]
+}

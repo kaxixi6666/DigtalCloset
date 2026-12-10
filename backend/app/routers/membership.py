@@ -25,10 +25,10 @@ def is_premium(membership_type: str, membership_expires_at: datetime | None) -> 
     return membership_expires_at > datetime.utcnow()
 
 @router.get("/me")
-def get_membership_info(x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+def get_membership_info(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     """Return the authenticated user's membership plan, status, and limits."""
     with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
+        user = require_user(connection, authorization)
         
         membership_type = user.get("membership_type", "free")
         membership_started_at = user.get("membership_started_at")
@@ -48,13 +48,13 @@ def get_membership_info(x_closet_user_email: str | None = Header(default=None)) 
         }
 
 @router.post("/dev/upgrade")
-def upgrade_membership(plan: str, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+def upgrade_membership(plan: str, authorization: str | None = Header(default=None)) -> dict[str, Any]:
     """Set the authenticated user's membership to a dev premium plan."""
     if plan not in ["quarterly", "yearly"]:
         raise HTTPException(status_code=400, detail="Invalid plan")
     
     with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
+        user = require_user(connection, authorization)
         user_id = user["id"]
         
         now = datetime.utcnow()
@@ -76,10 +76,10 @@ def upgrade_membership(plan: str, x_closet_user_email: str | None = Header(defau
         }
 
 @router.post("/dev/reset")
-def reset_membership(x_closet_user_email: str | None = Header(default=None)) -> dict[str, str]:
+def reset_membership(authorization: str | None = Header(default=None)) -> dict[str, str]:
     """Reset the authenticated user's membership back to the free plan."""
     with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
+        user = require_user(connection, authorization)
         user_id = user["id"]
         
         execute(

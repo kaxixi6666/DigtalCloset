@@ -15,8 +15,8 @@ class LanguageUpdate(BaseModel):
 
 
 @router.put("/api/settings/language")
-def update_language(payload: LanguageUpdate, x_closet_user_email: str | None = Header(default=None)) -> dict[str, str]:
+def update_language(payload: LanguageUpdate, authorization: str | None = Header(default=None)) -> dict[str, str]:
     """Update the authenticated user's language setting."""
     with get_db() as connection:
-        user = auth_service.require_user(connection, x_closet_user_email)
+        user = auth_service.require_user(connection, authorization)
         return settings_service.update_language(connection, user["id"], payload.language)

@@ -9,15 +9,14 @@ from psycopg import Connection
 from psycopg.rows import dict_row
 
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus",
-)
+DATABASE_URL = os.getenv("DATABASE_URL")
 
 
 @lru_cache(maxsize=1)
 def get_pool():
     """Share a bounded pool across request threads without opening it on import."""
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL must be configured")
     from psycopg_pool import ConnectionPool
 
     return ConnectionPool(
