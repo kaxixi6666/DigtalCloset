@@ -7,7 +7,8 @@ from hmac import compare_digest
 from js import Object, TextEncoder, Uint8Array, crypto
 from pyodide.ffi import to_js
 
-ITERATIONS = 310_000
+# Production Workers rejects PBKDF2 above 100,000 iterations (local workerd does not).
+ITERATIONS = 100_000
 ALGORITHM = "PBKDF2-SHA256"
 
 

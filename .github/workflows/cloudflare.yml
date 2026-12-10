@@ -2,7 +2,7 @@ name: Cloudflare staging
 
 on:
   push:
-    branches: [codex/cloudflare-migration]
+    branches: [migration/cloudflare, codex/cloudflare-migration]
   pull_request:
   workflow_dispatch:
 
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - uses: actions/setup-python@v5
@@ -38,6 +38,8 @@ jobs:
         working-directory: cloudflare
       - run: uv run python -m py_compile src/main.py src/security.py
         working-directory: cloudflare
+      - run: uv run python -m unittest discover -s tests -p test_storage_accounting.py
+        working-directory: cloudflare
       - name: Test Python Worker with local D1 and R2
         working-directory: cloudflare
         shell: bash
@@ -56,14 +58,17 @@ jobs:
 
   staging:
     needs: validate
-    if: github.event_name == 'workflow_dispatch' && vars.CLOUDFLARE_STAGING_READY == 'true'
+    if: >-
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/migration/cloudflare'))
+      && vars.CLOUDFLARE_STAGING_READY == 'true'
     runs-on: ubuntu-latest
     environment: cloudflare-staging
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - uses: actions/setup-python@v5

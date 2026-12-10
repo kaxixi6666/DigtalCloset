@@ -26,6 +26,9 @@ MAX_IMAGE_BYTES = 2 * 1024 * 1024
 MAX_USER_IMAGE_BYTES = 100 * 1024 * 1024
 MAX_GLOBAL_IMAGE_BYTES = 8 * 1024 * 1024 * 1024
 MAX_UPLOADS_PER_DAY = 20
+VERIFICATION_CODE_TTL_SECONDS = 300
+# Mock verification proves nothing about ownership, so it only serves reserved test domains.
+MOCK_EMAIL_DOMAINS = ("@example.com", "@example.org", "@example.net", ".test", ".invalid", "@mock.local")
 
 
 @app.middleware("http")
@@ -224,6 +227,10 @@ async def password_login(payload: PasswordLogin, request: Request) -> dict:
     if not await verify_password(payload.password, user.password):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     await db.prepare("DELETE FROM auth_login_limits WHERE user_id = ?").bind(user.id).run()
+    return await issue_session(db, user)
+
+
+async def issue_session(db, user) -> dict:
     token = token_urlsafe(32)
     expires_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
     await db.prepare(
@@ -258,6 +265,133 @@ async def register(payload: PasswordRegister, request: Request) -> dict:
         db.prepare("INSERT INTO settings (id, language) VALUES (?, 'en')").bind(user_id),
     ])
     return await password_login(payload, request)
+
+
+class VerificationRequest(BaseModel):
+    type: str
+    email: str | None = None
+    phone: str | None = None
+
+
+class LoginWithCode(VerificationRequest):
+    code: str
+
+
+class RegisterWithCode(LoginWithCode):
+    password: str
+
+
+def mock_code(request: Request) -> str:
+    """Only mock delivery exists here; without it the code flows stay closed."""
+    code = str(getattr(request.scope["env"], "AUTH_MOCK_VERIFICATION_CODE", "") or "").strip()
+    if not re.fullmatch(r"[0-9]{6}", code):
+        raise HTTPException(status_code=503, detail="Verification delivery is not configured")
+    return code
+
+
+def normalize_phone(phone: str) -> str:
+    """Accept Japanese mobile numbers in domestic or international notation."""
+    compact = re.sub(r"[\s()\-]", "", phone.strip())
+    if not re.fullmatch(r"(?:0[789]0[0-9]{8}|(?:\+81|0081)[789]0[0-9]{8})", compact):
+        raise HTTPException(status_code=400, detail="Invalid Japanese mobile phone number")
+    if compact.startswith(("070", "080", "090")):
+        return f"+81{compact[1:]}"
+    return f"+81{compact[4:]}" if compact.startswith("0081") else compact
+
+
+def verification_target(request: Request, payload: VerificationRequest) -> tuple[str, str, str | None]:
+    """Return (code target, account email, phone)."""
+    if payload.type == "email":
+        email = (payload.email or "").strip().lower()
+        if len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+            raise HTTPException(status_code=400, detail="Invalid email address")
+        allowed = str(getattr(request.scope["env"], "MOCK_ALLOWED_EMAILS", "") or "").lower()
+        if not email.endswith(MOCK_EMAIL_DOMAINS) and email not in [entry.strip() for entry in allowed.split(",")]:
+            raise HTTPException(status_code=403, detail="Use a test address such as name@example.com")
+        return email, email, None
+    if payload.type == "phone":
+        phone = normalize_phone(payload.phone or "")
+        return phone, f"phone-{phone[1:]}@mock.local", phone
+    raise HTTPException(status_code=400, detail="Invalid verification type")
+
+
+async def find_account(db, email: str, phone: str | None):
+    column, value = ("phone", phone) if phone else ("email", email)
+    return await db.prepare(
+        f"SELECT id, username, email, avatar_key, avatar_url FROM users WHERE {column} = ?"
+    ).bind(value).first()
+
+
+async def issue_code(request: Request, kind: str, target: str) -> dict:
+    code = mock_code(request)
+    db = request.scope["env"].DB
+    now = datetime.now(timezone.utc)
+    await db.batch([
+        db.prepare("DELETE FROM verification_codes WHERE target = ? AND type = ?").bind(target, kind),
+        db.prepare("INSERT INTO verification_codes (target, type, code, expires_at, created_at) VALUES (?, ?, ?, ?, ?)").bind(
+            target, kind, code, (now + timedelta(seconds=VERIFICATION_CODE_TTL_SECONDS)).isoformat(), now.isoformat()),
+    ])
+    return {"ok": True, "expiresIn": VERIFICATION_CODE_TTL_SECONDS, "delivery": "mock", "mockCode": code}
+
+
+async def consume_code(request: Request, kind: str, target: str, code: str) -> None:
+    mock_code(request)
+    used = await request.scope["env"].DB.prepare(
+        "UPDATE verification_codes SET used = 1 WHERE target = ? AND type = ? AND code = ? "
+        "AND used = 0 AND expires_at > ? RETURNING id"
+    ).bind(target, kind, code.strip(), datetime.now(timezone.utc).isoformat()).first()
+    if not used:
+        raise HTTPException(status_code=400, detail="Invalid verification code")
+
+
+@app.post("/api/auth/send-register-code")
+async def send_register_code(payload: VerificationRequest, request: Request) -> dict:
+    mock_code(request)
+    target, email, phone = verification_target(request, payload)
+    if await find_account(request.scope["env"].DB, email, phone):
+        raise HTTPException(status_code=400, detail="Phone already registered" if phone else "Email already registered")
+    return await issue_code(request, payload.type, target)
+
+
+@app.post("/api/auth/register-with-code")
+async def register_with_code(payload: RegisterWithCode, request: Request) -> dict:
+    mock_code(request)
+    target, email, phone = verification_target(request, payload)
+    if not payload.password.strip() or not 8 <= len(payload.password) <= 128:
+        raise HTTPException(status_code=400, detail="Password must be 8-128 characters")
+    await consume_code(request, payload.type, target, payload.code)
+    db = request.scope["env"].DB
+    if await find_account(db, email, phone):
+        raise HTTPException(status_code=400, detail="Phone already registered" if phone else "Email already registered")
+    username = email.split("@")[0][:80]
+    user_id = randbelow(2**53 - 1) + 1
+    await db.batch([
+        db.prepare("INSERT INTO users (id, username, email, phone, password) VALUES (?, ?, ?, ?, ?)").bind(
+            user_id, username, email, phone, await hash_password(payload.password)),
+        db.prepare("INSERT INTO settings (id, language) VALUES (?, 'en')").bind(user_id),
+    ])
+    return {"id": user_id, "username": username, "email": email, "avatarUrl": None}
+
+
+@app.post("/api/auth/send-login-code")
+async def send_login_code(payload: VerificationRequest, request: Request) -> dict:
+    mock_code(request)
+    target, email, phone = verification_target(request, payload)
+    if not await find_account(request.scope["env"].DB, email, phone):
+        raise HTTPException(status_code=404, detail="User not found")
+    return await issue_code(request, payload.type, target)
+
+
+@app.post("/api/auth/login-with-code")
+async def login_with_code(payload: LoginWithCode, request: Request) -> dict:
+    mock_code(request)
+    target, email, phone = verification_target(request, payload)
+    await consume_code(request, payload.type, target, payload.code)
+    db = request.scope["env"].DB
+    user = await find_account(db, email, phone)
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    return await issue_session(db, user)
 
 
 @app.post("/api/auth/logout")
@@ -428,18 +562,18 @@ async def delete_item(item_id: str, request: Request,
                       authorization: str | None = Header(default=None)) -> dict[str, bool]:
     user = await authenticated_user(request, authorization)
     db = request.scope["env"].DB
-    row = await db.prepare("SELECT image_key, image_bytes FROM closet_items WHERE id = ? AND user_id = ?").bind(
-        item_id, user.id
-    ).first()
-    if not row:
-        return {"ok": True}
-    await db.batch([
+    results = await db.batch([
         db.prepare("DELETE FROM marketplace_listings WHERE item_id = ? AND user_id = ?").bind(item_id, user.id),
-        db.prepare("DELETE FROM closet_items WHERE id = ? AND user_id = ?").bind(item_id, user.id),
+        db.prepare("DELETE FROM closet_items WHERE id = ? AND user_id = ? RETURNING image_key, image_bytes").bind(item_id, user.id),
     ])
-    if row and row.image_key and hasattr(request.scope["env"], "IMAGES"):
-        await delete_image_objects(request, row.image_key)
-        await release_storage(request, user.id, row.image_bytes)
+    deleted = result_rows(results[1])
+    # Only the request that removed the row may release its bytes.
+    row = deleted[0] if deleted else None
+    if row and not isinstance(row, dict):
+        row = {"image_key": row.image_key, "image_bytes": row.image_bytes}
+    if row and row["image_key"] and hasattr(request.scope["env"], "IMAGES"):
+        await delete_image_objects(request, row["image_key"])
+        await release_storage(request, user.id, row["image_bytes"])
     return {"ok": True}
 
 
@@ -464,16 +598,19 @@ async def update_item(item_id: str, payload: ItemUpdate, request: Request,
             raise HTTPException(status_code=400, detail="Invalid image")
         image_key, image_url, image_bytes = None, payload.image, 0
     try:
-        await db.batch([
-            db.prepare("UPDATE closet_items SET name=?,category=?,color=?,image_key=?,image_url=?,image_bytes=?,price=?,currency=?,season=?,purchase_date=?,wear_count=? WHERE id=? AND user_id=?").bind(
+        results = await db.batch([
+            db.prepare("UPDATE closet_items SET name=?,category=?,color=?,image_key=?,image_url=?,image_bytes=?,price=?,currency=?,season=?,purchase_date=?,wear_count=? WHERE id=? AND user_id=? AND image_key IS ? RETURNING id").bind(
                 payload.name.strip(), payload.category, payload.color, image_key, image_url, image_bytes,
                 payload.price, payload.currency, payload.season, payload.purchase_date,
                 payload.wear_count if payload.wear_count is not None else current.wear_count,
-                item_id, user.id),
-            db.prepare("UPDATE marketplace_listings SET name=?,category=?,color=?,image_key=?,image_url=?,season=? WHERE item_id=? AND user_id=?").bind(
+                item_id, user.id, old_key),
+            db.prepare("UPDATE marketplace_listings SET name=?,category=?,color=?,image_key=?,image_url=?,season=? WHERE item_id=? AND user_id=? "
+                       "AND EXISTS (SELECT 1 FROM closet_items WHERE id=? AND image_key IS ?)").bind(
                 payload.name.strip(), payload.category, payload.color, image_key, image_url,
-                payload.season, item_id, user.id),
+                payload.season, item_id, user.id, item_id, image_key),
         ])
+        if not result_rows(results[0]):
+            raise HTTPException(status_code=409, detail="Item changed, please reload")
     except Exception:
         if image_key and image_key != old_key:
             await delete_image_objects(request, image_key)
@@ -789,9 +926,11 @@ async def update_avatar(payload: AvatarUpdate, request: Request,
         new_key, avatar_bytes = await store_image(request, value, user.id, "avatars", payload.thumbnail)
     try:
         updated = await request.scope["env"].DB.prepare(
-            "UPDATE users SET avatar_key = ?, avatar_url = NULL, avatar_bytes = ? WHERE id = ? "
+            "UPDATE users SET avatar_key = ?, avatar_url = NULL, avatar_bytes = ? WHERE id = ? AND avatar_key IS ? "
             "RETURNING id, username, email, avatar_key, avatar_url, gender, birthday, address"
-        ).bind(new_key, avatar_bytes, user.id).first()
+        ).bind(new_key, avatar_bytes, user.id, old_key).first()
+        if not updated:
+            raise HTTPException(status_code=409, detail="Profile changed, please reload")
     except Exception:
         if new_key:
             await delete_image_objects(request, new_key)

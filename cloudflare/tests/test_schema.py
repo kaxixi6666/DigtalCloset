@@ -43,6 +43,14 @@ class SchemaTests(unittest.TestCase):
         self.assertIsNone(row)
         self.assertEqual(self.db.execute("SELECT storage_bytes FROM users WHERE id = 1").fetchone()[0], limit - 1)
 
+    def test_global_reservation_cannot_exceed_limit(self):
+        limit = 8 * 1024 * 1024 * 1024
+        self.db.execute("UPDATE storage_global SET bytes_used = ? WHERE id = 1", (limit - 1,))
+        reserve = ("UPDATE storage_global SET bytes_used = bytes_used + ? WHERE id = 1 "
+                   "AND bytes_used + ? <= ? RETURNING bytes_used")
+        self.assertIsNone(self.db.execute(reserve, (2, 2, limit)).fetchone())
+        self.assertEqual(self.db.execute(reserve, (1, 1, limit)).fetchone()[0], limit)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,6 +10,7 @@ import unittest
 import urllib.error
 import urllib.request
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 
 BASE = os.environ.get("CLOSET_LOCAL_WORKER_URL", "").rstrip("/")
@@ -95,6 +96,62 @@ class WorkerRuntimeTests(unittest.TestCase):
         self.assertLess(usage_after["usedBytes"], usage_before["usedBytes"])
         self.assertEqual(self.request("/api/auth/logout", "POST", token=token)[0], 200)
         self.assertEqual(self.request("/api/data/summary", token=token)[0], 401)
+
+    def test_concurrent_changes_keep_storage_accounting_exact(self):
+        _, _, account = self.account()
+        token = account["token"]
+
+        def used():
+            return self.request("/api/storage/me", token=token)[1]["usedBytes"]
+
+        def payload(color):
+            return {"name": "Coat", "category": "Outerwear", "color": "Blue", "season": "Winter",
+                    "purchase_date": "2026-01-01", "price": 1, "currency": "JPY",
+                    "image": png_data_url(color)}
+
+        size = len(base64.b64decode(png_data_url().partition(",")[2]))
+        doomed = self.request("/api/items", "POST", payload(b"\x01\x02\x03"), token)[1]
+        kept = self.request("/api/items", "POST", payload(b"\x01\x02\x03"), token)[1]
+        self.assertEqual(used(), 2 * size)
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            statuses = list(pool.map(
+                lambda _: self.request("/api/items/" + doomed["id"], "DELETE", token=token)[0], range(6)))
+        self.assertEqual(statuses, [200] * 6)
+        self.assertEqual(used(), size)
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            statuses = list(pool.map(
+                lambda n: self.request("/api/items/" + kept["id"], "PUT",
+                                       payload(bytes([n, n, n])), token)[0], range(10, 16)))
+        self.assertIn(200, statuses)
+        self.assertLessEqual(set(statuses), {200, 409})
+        self.assertEqual(used(), size)
+
+    def test_mock_verification_flows(self):
+        email = f"code-{secrets.token_hex(8)}@example.com"
+        password = secrets.token_urlsafe(18)
+        phone = "090" + f"{secrets.randbelow(10**8):08d}"
+        for kind, field, target in (("email", "email", email), ("phone", "phone", phone)):
+            base = {"type": kind, field: target}
+            self.assertEqual(self.request("/api/auth/send-login-code", "POST", base)[0], 404)
+            status, sent = self.request("/api/auth/send-register-code", "POST", base)
+            self.assertEqual((status, sent["delivery"]), (200, "mock"))
+            code = sent["mockCode"]
+            wrong = dict(base, code="000000", password=password)
+            self.assertEqual(self.request("/api/auth/register-with-code", "POST", wrong)[0], 400)
+            right = dict(base, code=code, password=password)
+            status, account = self.request("/api/auth/register-with-code", "POST", right)
+            self.assertEqual(status, 200)
+            self.assertEqual(self.request("/api/auth/register-with-code", "POST", right)[0], 400)
+            self.assertEqual(self.request("/api/auth/login", "POST", {
+                "email": account["email"], "password": password})[0], 200)
+            self.assertEqual(self.request("/api/auth/send-register-code", "POST", base)[0], 400)
+            self.assertEqual(self.request("/api/auth/send-login-code", "POST", base)[0], 200)
+            status, session = self.request("/api/auth/login-with-code", "POST", dict(base, code=code))
+            self.assertEqual(status, 200)
+            self.assertEqual(self.request("/api/data/summary", token=session["token"])[0], 200)
+            self.assertEqual(self.request("/api/auth/login-with-code", "POST", dict(base, code=code))[0], 400)
+        self.assertEqual(self.request("/api/auth/send-register-code", "POST", {
+            "type": "email", "email": "someone@gmail.com"})[0], 403)
 
     def test_daily_upload_limit(self):
         _, _, account = self.account()
