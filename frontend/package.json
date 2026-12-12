@@ -73,7 +73,7 @@
     "react-popper": "2.3.0",
     "react-resizable-panels": "2.1.7",
     "react-responsive-masonry": "2.7.1",
-    "react-router": "7.13.0",
+    "react-router": "7.18.7",
     "react-slick": "0.31.0",
     "recharts": "2.15.2",
     "sonner": "2.0.3",
@@ -101,7 +101,7 @@
     "tailwindcss": "4.1.12",
     "typescript": "6.0.2",
     "typescript-eslint": "^8.58.1",
-    "vite": "6.3.5",
+    "vite": "6.4.6",
     "vitest": "^4.1.4"
   },
   "peerDependencies": {
@@ -116,9 +116,13 @@
       "optional": true
     }
   },
+  "overrides": {
+    "tar": "8.0.2",
+    "rimraf": { "glob": "14.0.6" }
+  },
   "pnpm": {
     "overrides": {
-      "vite": "6.3.5"
+      "vite": "6.4.6"
     }
   }
 }

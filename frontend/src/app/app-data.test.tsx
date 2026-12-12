@@ -65,7 +65,6 @@ function makeBootstrapResponse(overrides: Partial<BootstrapResponse> = {}): Boot
         purchaseDate: "2026-01-10",
         wearCount: 2,
         score: null,
-        createdAt: "2026-01-10T10:00:00",
       },
     ],
     marketplaceItems: [],
@@ -138,7 +137,6 @@ describe("AppDataProvider", () => {
       purchaseDate: "2026-04-12",
       wearCount: 0,
       score: null,
-      createdAt: "2026-04-12T10:00:00",
     };
     mockedApi.createItem.mockResolvedValue(createdItem);
 
@@ -199,7 +197,7 @@ describe("AppDataProvider", () => {
       id: "listing1",
       itemId: "seed1",
       ownerUserId: 1,
-      ownerUsername: "Maya Chen",
+      seller: "Maya Chen",
       name: "Seed Cardigan",
       category: "Tops",
       color: "Beige",
@@ -207,7 +205,7 @@ describe("AppDataProvider", () => {
       price: 48,
       currency: "USD",
       isFavorite: false,
-      createdAt: "2026-01-10T10:00:00",
+      condition: "Good", distance: "1 km", season: "Winter", isNearby: true,
     };
     const outfit: Outfit = {
       id: "outfit1",

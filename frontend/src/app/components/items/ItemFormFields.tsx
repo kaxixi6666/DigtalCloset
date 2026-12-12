@@ -33,7 +33,7 @@ interface ItemFormFieldsProps {
   onWearCountChange?: (wearCount: string) => void;
 }
 
-function getLocalizedSeasonLabel(season: string, t: (key: string) => string) {
+function getLocalizedSeasonLabel(season: string, t: ReturnType<typeof useI18n>["t"]) {
   // The app stores "Autumn" but accepts existing "Fall" values as the same season.
   if (season === "Spring") return t("spring");
   if (season === "Summer") return t("summer");
@@ -99,10 +99,10 @@ export function ItemFormFields({
     [t],
   );
   const allCategoryOptions = useMemo(() => {
-    const builtInValues = new Set(localizedCategories.map((entry) => entry.value));
+    const builtInValues = new Set<string>(localizedCategories.map((entry) => entry.value));
     const uniqueCustomCategories = customCategories.filter((entry, index, source) => source.indexOf(entry) === index);
     const extraCurrentValue =
-      value.category && !builtInValues.has(value.category as (typeof itemCategories)[number]) && !uniqueCustomCategories.includes(value.category)
+      value.category && !builtInValues.has(value.category) && !uniqueCustomCategories.includes(value.category)
         ? [value.category]
         : [];
 

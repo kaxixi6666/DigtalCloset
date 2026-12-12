@@ -46,7 +46,7 @@ const getOutfitPreviewItems = (outfit: Outfit, items: ClosetItem[]) => {
   return (outfit.itemIds ?? []).map((id) => items.find((item) => item.id === id)).filter(Boolean) as ClosetItem[];
 };
 
-const getLocalizedCategoryLabel = (category: string, t: (key: string) => string) => {
+const getLocalizedCategoryLabel = (category: string, t: ReturnType<typeof useI18n>["t"]) => {
   if (category === "Tops") return t("categoryTops");
   if (category === "Bottoms") return t("categoryBottoms");
   if (category === "Dresses") return t("categoryDresses");
@@ -57,7 +57,7 @@ const getLocalizedCategoryLabel = (category: string, t: (key: string) => string)
   return category;
 };
 
-const getLocalizedSeasonLabel = (season: string, t: (key: string) => string) => {
+const getLocalizedSeasonLabel = (season: string, t: ReturnType<typeof useI18n>["t"]) => {
   if (season === "All") return t("filterAll");
   if (season === "Spring") return t("spring");
   if (season === "Summer") return t("summer");

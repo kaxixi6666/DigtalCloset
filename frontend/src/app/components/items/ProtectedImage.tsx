@@ -71,6 +71,6 @@ export function ProtectedImage({ src, loading = "lazy", thumbnail = true, ...pro
     return () => { cancelled = true; };
   }, [protectedSrc, src, thumbnail, visible]);
 
-  const imageUrl = resolvedImage?.source === src && resolvedImage.owner === getAuthToken() && resolvedImage.thumbnail === thumbnail ? resolvedImage.url : undefined;
+  const imageUrl = resolvedImage && resolvedImage.source === src && resolvedImage.owner === getAuthToken() && resolvedImage.thumbnail === thumbnail ? resolvedImage.url : undefined;
   return <img ref={imageRef} src={protectedSrc ? imageUrl : src} loading={loading} {...props} />;
 }

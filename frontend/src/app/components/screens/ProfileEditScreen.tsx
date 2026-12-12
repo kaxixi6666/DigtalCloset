@@ -59,7 +59,9 @@ export function ProfileEditScreen() {
   async function openNativeSettings() {
     toast.error(t("avatarPermissionRequired"));
     try {
-      await CapacitorApp.openSettings();
+      if ("openSettings" in CapacitorApp && typeof CapacitorApp.openSettings === "function") {
+        await CapacitorApp.openSettings();
+      }
     } catch {
       toast.error(t("avatarPermissionOpenSettingsError"));
     }

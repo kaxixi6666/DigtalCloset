@@ -20,7 +20,7 @@ def stored_image(connection: Connection[Any], kind: str, image_id: str, version:
         query = "SELECT image FROM closet_items WHERE id = %s AND user_id = %s AND md5(image) = %s"
         params: tuple[Any, ...] = (image_id, user_id, version)
     else:
-        query = "SELECT image FROM marketplace_listings WHERE id = %s AND md5(image) = %s"
+        query = "SELECT image FROM marketplace_listings WHERE id = %s AND user_id IS NOT NULL AND md5(image) = %s"
         params = (image_id, version)
     row = fetch_one(connection, query, params)
     if not row:
