@@ -1,8 +1,7 @@
 name: CI
 
 on:
-  pull_request:
-  push:
+  workflow_call:
 
 jobs:
   frontend:
@@ -19,7 +18,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -34,6 +33,28 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+
+      - name: Build for local browser checks
+        id: browser_build
+        run: npm run build:browser
+
+      - name: Run Playwright with runner Chrome
+        run: npm run test:e2e
+
+      - name: Check Lighthouse budgets
+        if: ${{ !cancelled() && steps.browser_build.outcome == 'success' }}
+        run: npm run test:lhci
+
+      - name: Save browser reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-reports
+          retention-days: 7
+          include-hidden-files: true
+          path: |
+            frontend/playwright-report/
+            frontend/.lighthouseci/lhr-*.html
 
   backend:
     runs-on: ubuntu-latest
@@ -58,7 +79,7 @@ jobs:
         run: python -m py_compile main.py
 
       - name: Run backend tests
-        run: python -m unittest tests.test_smoke
+        run: python ../.github/scripts/run_tests.py
 
   docker-config:
     runs-on: ubuntu-latest

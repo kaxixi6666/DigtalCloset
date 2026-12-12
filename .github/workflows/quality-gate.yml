@@ -1,0 +1,137 @@
+name: Quality Gate
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    # These branches run the same checks through their deployment workflows.
+    branches-ignore: [main, vibe-test, migration/cloudflare, codex/cloudflare-migration]
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: astral-sh/setup-uv@v6
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: ''
+          VITE_NATIVE_API_BASE_URL: ''
+          VITE_DEPLOY_BASE: /
+      - run: uv sync --locked
+        working-directory: cloudflare
+      - run: uv run python -m py_compile src/main.py src/security.py
+        working-directory: cloudflare
+      - name: Test Python Worker with local D1 and R2
+        working-directory: cloudflare
+        shell: bash
+        run: |
+          cp .dev.vars.example .dev.vars
+          for file in migrations/*.sql; do
+            uv run pywrangler d1 execute digitalcloset-staging --file "$file" --local
+          done
+          uv run pywrangler dev --local --port 8787 > /tmp/digitalcloset-worker.log 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..45}; do
+            if curl --fail --silent http://127.0.0.1:8787/healthz > /dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:8787/healthz > /dev/null
+          CLOSET_LOCAL_WORKER_URL=http://127.0.0.1:8787 uv run python ../.github/scripts/run_tests.py
+
+  types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run typecheck
+        working-directory: frontend
+
+  scans:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: astral-sh/setup-uv@v6
+      - name: Scan checked-out files without printing matches
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 dir /repo --redact=100 --no-banner --log-level error
+      - name: Audit frontend lock
+        if: ${{ !cancelled() }}
+        run: npm audit --audit-level=high
+        working-directory: frontend
+      - name: Audit backend
+        if: ${{ !cancelled() }}
+        run: uvx pip-audit --strict -r backend/requirements.txt
+      - name: Audit Worker runtime lock
+        if: ${{ !cancelled() }}
+        working-directory: cloudflare
+        run: |
+          uv export --locked --no-dev --no-emit-project --no-hashes -o "$RUNNER_TEMP/worker.txt"
+          uvx pip-audit --strict --no-deps --disable-pip -r "$RUNNER_TEMP/worker.txt"
+
+  checks:
+    name: Quality checks
+    needs: [ci, worker, types, scans]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/scripts
+      - name: Require every dependency to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+
+  blockers:
+    name: Release blockers
+    needs: checks
+    if: inputs.release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check open Issues for confirmed blockers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" |
+            python3 .github/scripts/blockers.py

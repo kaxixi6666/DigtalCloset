@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AddItemScreen } from "./AddItemScreen";
 
 const navigateMock = vi.fn();
@@ -53,6 +53,10 @@ vi.mock("../items/item-image", () => ({
 }));
 
 describe("AddItemScreen", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("creates one item per selected image during batch upload", async () => {
     createItemMock.mockResolvedValue({});
 
@@ -80,5 +84,21 @@ describe("AddItemScreen", () => {
     );
     expect(toastSuccessMock).toHaveBeenCalledWith("batchUploadSuccess:2");
     expect(navigateMock).toHaveBeenCalledWith("/closet", { replace: true });
+  });
+
+  it("reports completed items when a later batch item fails", async () => {
+    createItemMock.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("Upload failed"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      render(<AddItemScreen />);
+      fireEvent.click(screen.getByRole("button", { name: "trigger-batch" }));
+      expect(await screen.findByRole("status")).toHaveTextContent("saving 1/2");
+      await waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith("batchUploadError"));
+      expect(toastSuccessMock).toHaveBeenCalledWith("batchUploadSuccess:1");
+      expect(createItemMock).toHaveBeenCalledTimes(2);
+      expect(navigateMock).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });

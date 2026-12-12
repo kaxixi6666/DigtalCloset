@@ -1,5 +1,28 @@
 # Frontend Notes
 
+## Browser checks
+
+Use Node 24 and installed Google Chrome, as in the Ubuntu CI runner. From `frontend/` run
+
+```sh
+npm ci
+npm run build:browser
+npm run test:e2e
+npm run test:lhci
+```
+
+Rebuild after frontend changes. The browser build replaces local `dist/` using
+the Cloudflare root path and same-origin API. Use the normal target build before deployment.
+Playwright starts Vite preview on loopback port 4173 and tests desktop and
+emulated Pixel 7 sessions with intercepted API requests. It does not verify backend authentication.
+Open `playwright-report/index.html` for results.
+
+Lighthouse CI serves the build locally and checks login and registration three
+times each. Median performance below 80 fails CI. Accessibility below 90,
+LCP above 2.5 seconds and CLS above 0.1 trigger warnings. Local reports are
+in `.lighthouseci/lhr-*.html`. Push and pull request runs retain both HTML
+reports in the GitHub Actions artifact `browser-reports` for seven days.
+
 ## Location
 - `frontend/`
 
