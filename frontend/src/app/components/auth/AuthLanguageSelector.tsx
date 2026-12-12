@@ -2,12 +2,12 @@ import { ChevronDown, Globe } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n, type SupportedLanguage } from "../../i18n";
 
-const languages: SupportedLanguage[] = ["zh", "en", "ja", "th"];
+const languages: SupportedLanguage[] = ["zh", "en", "ja" /*, "th" */];
 const selfLabels: Record<SupportedLanguage, string> = {
   zh: "中文",
   en: "English",
   ja: "日本語",
-  th: "ไทย",
+  // th: "ไทย",
 };
 
 /** Renders the auth-screen language picker with keyboard and outside-click handling. */
@@ -26,29 +26,31 @@ export function AuthLanguageSelector() {
           zh: "中文",
           en: "英文",
           ja: "日文",
-          th: "泰文",
+          // th: "泰文",
         };
       case "ja":
         return {
           zh: "中国語",
           en: "英語",
           ja: "日本語",
-          th: "タイ語",
+          // th: "タイ語",
         };
+      /*
       case "th":
         return {
           zh: "ภาษาจีน",
           en: "ภาษาอังกฤษ",
           ja: "ภาษาญี่ปุ่น",
-          th: "ภาษาไทย",
+          // th: "ภาษาไทย",
         };
+      */
       case "en":
       default:
         return {
           zh: "Chinese",
           en: "English",
           ja: "Japanese",
-          th: "Thai",
+          // th: "Thai",
         };
     }
   }, [language]);
@@ -60,29 +62,31 @@ export function AuthLanguageSelector() {
           zh: "中文",
           en: "英文",
           ja: "日文",
-          th: "泰文",
+          // th: "泰文",
         };
       case "ja":
         return {
           zh: "中国語",
           en: "英語",
           ja: "日本語",
-          th: "タイ語",
+          // th: "タイ語",
         };
+      /*
       case "th":
         return {
           zh: "จีน",
           en: "อังกฤษ",
           ja: "ญี่ปุ่น",
-          th: "ไทย",
+          // th: "ไทย",
         };
+      */
       case "en":
       default:
         return {
           zh: "Chinese",
           en: "English",
           ja: "Japanese",
-          th: "Thai",
+          // th: "Thai",
         };
     }
   }, [language]);

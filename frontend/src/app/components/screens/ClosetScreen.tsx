@@ -1,3 +1,4 @@
+import { getPreferredCurrency } from "../../currency";
 import { ProtectedImage } from "../items/ProtectedImage";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, ChevronDown } from "lucide-react";
@@ -73,13 +74,13 @@ export function ClosetScreen() {
   const { items, outfits, deleteItem, deleteOutfit, isLoading } = useAppData();
   const [selectedFilter, setSelectedFilter] = useState("All");
   const [selectedCurrency, setSelectedCurrency] = useState<(typeof currencyOptions)[number]>(() =>
-    language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD",
+    getPreferredCurrency(language),
   );
   const [outfitPendingDelete, setOutfitPendingDelete] = useState<(Outfit & { previewItems: ClosetItem[] }) | null>(null);
   const [isDeletingOutfit, setIsDeletingOutfit] = useState(false);
 
   useEffect(() => {
-    setSelectedCurrency(language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD");
+    setSelectedCurrency(getPreferredCurrency(language));
   }, [language]);
 
   const filters = [

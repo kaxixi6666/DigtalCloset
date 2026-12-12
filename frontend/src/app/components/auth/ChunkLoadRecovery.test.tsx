@@ -16,7 +16,7 @@ describe("chunk recovery", () => {
   });
 
   it.each([
-    ["zh", "刷新页面"], ["ja", "ページを再読み込み"], ["en", "Refresh page"], ["th", "รีเฟรชหน้า"],
+    ["zh", "刷新页面"], ["ja", "ページを再読み込み"], ["en", "Refresh page"], // ["th", "รีเฟรชหน้า"],
   ])("offers a localized refresh action in %s", async (language, label) => {
     vi.stubGlobal("localStorage", { getItem: () => language, setItem: vi.fn() });
     sessionStorage.setItem("closet-plus-chunk-reload", String(Date.now()));
