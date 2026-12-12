@@ -1,5 +1,5 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
-import { getAuthToken } from "./auth";
+import { clearAuthSession, getAuthToken } from "./auth";
 import { dataUrlToCompressedImage } from "./components/items/item-image";
 import type {
   BootstrapResponse,
@@ -43,11 +43,18 @@ function resolveAvatarUrls<T>(data: T): T {
   return data;
 }
 
-function formatErrorData(data: unknown) {
+function formatErrorData(data: unknown): string {
   // HTML responses usually mean the frontend dev server handled an API URL.
   if (typeof data === "string") {
     if (data.trim().startsWith("<!DOCTYPE html") || data.trim().startsWith("<html")) {
       return "API request returned the frontend HTML. Check the API base URL or proxy configuration.";
+    }
+    // Browser fetch hands over raw text, so unwrap the API's {"detail": ...} body.
+    try {
+      const parsed: unknown = JSON.parse(data);
+      if (parsed && typeof parsed === "object" && "detail" in parsed) return formatErrorData(parsed);
+    } catch {
+      // Plain text errors are shown as they are.
     }
     return data;
   }
@@ -58,6 +65,15 @@ function formatErrorData(data: unknown) {
   }
 
   return data ? JSON.stringify(data) : "";
+}
+
+/** Sends an expired session back to sign-in instead of leaving the app stuck on a retry screen. */
+function endExpiredSession(status: number, path: string, token: string | null) {
+  // A late response from an old session must not sign out a newer one.
+  if (status !== 401 || !token || path.startsWith("/api/auth/") || getAuthToken() !== token) return;
+  clearAuthSession();
+  const base = import.meta.env.BASE_URL;
+  window.location.assign(`${base.startsWith(".") ? "/" : base}login`);
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -87,6 +103,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
 
     if (nativeResponse.status < 200 || nativeResponse.status >= 300) {
+      endExpiredSession(nativeResponse.status, path, token);
       const message = formatErrorData(nativeResponse.data);
       throw new Error(message || `${init?.method ?? "GET"} ${url} failed: ${nativeResponse.status}`);
     }
@@ -100,6 +117,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!response.ok) {
+    endExpiredSession(response.status, path, token);
     const message = await response.text();
     throw new Error(formatErrorData(message) || `${init?.method ?? "GET"} ${url} failed: ${response.status}`);
   }

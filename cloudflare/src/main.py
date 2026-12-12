@@ -893,7 +893,7 @@ class LanguageUpdate(BaseModel):
 async def update_language(payload: LanguageUpdate, request: Request,
                           authorization: str | None = Header(default=None)) -> dict[str, str]:
     user = await authenticated_user(request, authorization)
-    if payload.language not in {"en", "zh", "ja"}:
+    if payload.language not in {"en", "zh", "ja", "th"}:
         raise HTTPException(status_code=400, detail="Unsupported language")
     await request.scope["env"].DB.prepare(
         "INSERT INTO settings (id, language) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET language = excluded.language"
@@ -937,15 +937,19 @@ def profile_result(user) -> dict:
 async def update_profile(payload: ProfileUpdate, request: Request,
                          authorization: str | None = Header(default=None)) -> dict:
     user = await authenticated_user(request, authorization)
-    username = payload.username.strip() if payload.username is not None else user.username
-    if not username or len(username) > 80 or any(value is not None and len(value) > 500 for value in (payload.gender, payload.birthday, payload.address)):
+    # A blank name keeps the current one; blank optional fields are cleared.
+    username = (payload.username or "").strip() or user.username
+    gender, birthday, address = (
+        previous if value is None else value.strip() or None
+        for value, previous in ((payload.gender, user.gender), (payload.birthday, user.birthday),
+                                (payload.address, user.address))
+    )
+    if len(username) > 80 or any(value is not None and len(value) > 500 for value in (payload.gender, payload.birthday, payload.address)):
         raise HTTPException(status_code=400, detail="Invalid profile")
     updated = await request.scope["env"].DB.prepare(
         "UPDATE users SET username = ?, gender = ?, birthday = ?, address = ? WHERE id = ? "
         "RETURNING id, username, email, avatar_key, avatar_url, gender, birthday, address"
-    ).bind(username, payload.gender if payload.gender is not None else user.gender,
-           payload.birthday if payload.birthday is not None else user.birthday,
-           payload.address if payload.address is not None else user.address, user.id).first()
+    ).bind(username, gender, birthday, address, user.id).first()
     return profile_result(updated)
 
 
