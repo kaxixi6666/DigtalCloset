@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-from datetime import datetime
-
-from app.db import execute, get_db, scalar
+from app.db import execute, get_db
 
 
 def init_db() -> None:
-    """Create missing tables, apply additive schema changes, and seed the demo dataset."""
+    """Apply schema changes only. Legacy rows without an owner remain unassigned."""
     with get_db() as connection:
         execute(
             connection,
@@ -160,15 +158,6 @@ def init_db() -> None:
             """,
         )
 
-        if scalar(connection, "SELECT COUNT(*) FROM users") == 0:
-            execute(
-                connection,
-                "INSERT INTO users (username, email, password) VALUES (%s, %s, %s)",
-                ("Maya Chen", "maya@example.com", "password123"),
-            )
-
-        first_user_id = scalar(connection, "SELECT id FROM users ORDER BY id LIMIT 1")
-
         execute(connection, "ALTER TABLE closet_items ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
         execute(connection, "ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
         execute(connection, "ALTER TABLE outfits ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users (id) ON DELETE CASCADE")
@@ -199,169 +188,3 @@ def init_db() -> None:
             "CREATE INDEX IF NOT EXISTS marketplace_listings_page_idx ON marketplace_listings (created_at DESC, id DESC)",
         ):
             execute(connection, statement)
-
-        if scalar(connection, "SELECT COUNT(*) FROM settings") == 0:
-            execute(
-                connection,
-                "INSERT INTO settings (id, language) VALUES (1, %s)",
-                ("en",),
-            )
-
-        if first_user_id is not None:
-            execute(connection, "UPDATE settings SET id = %s WHERE id = 1 AND NOT EXISTS (SELECT 1 FROM settings WHERE id = %s)", (first_user_id, first_user_id))
-            execute(connection, "UPDATE closet_items SET user_id = %s WHERE user_id IS NULL", (first_user_id,))
-            execute(connection, "UPDATE marketplace_listings SET user_id = %s WHERE user_id IS NULL", (first_user_id,))
-            execute(connection, "UPDATE outfits SET user_id = %s WHERE user_id IS NULL", (first_user_id,))
-            execute(connection, "UPDATE chat_messages SET user_id = %s WHERE user_id IS NULL", (first_user_id,))
-
-        execute(connection, "DELETE FROM marketplace_listings WHERE id IN ('m1', 'm2', 'm3')")
-
-        if scalar(connection, "SELECT COUNT(*) FROM closet_items") == 0:
-            seed_items = [
-                (
-                    "1",
-                    "Classic White T-Shirt",
-                    "Tops",
-                    "White",
-                    "Uniqlo",
-                    "https://images.unsplash.com/photo-1643881080033-e67069c5e4df?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
-                    12.0,
-                    "USD",
-                    True,
-                    "All Season",
-                    "2026-03-12",
-                    14,
-                ),
-                (
-                    "2",
-                    "Cozy Beige Sweater",
-                    "Tops",
-                    "Beige",
-                    "H&M",
-                    "https://images.unsplash.com/photo-1773747310819-ae0ca63f5385?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
-                    28.0,
-                    "USD",
-                    False,
-                    "Winter",
-                    "2025-12-08",
-                    8,
-                ),
-                (
-                    "3",
-                    "Slim Fit Denim Jeans",
-                    "Bottoms",
-                    "Blue",
-                    "Levi's",
-                    "https://images.unsplash.com/photo-1639602182178-2dc689354103?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
-                    40.0,
-                    "USD",
-                    True,
-                    "All Season",
-                    "2025-11-21",
-                    23,
-                ),
-                (
-                    "4",
-                    "Elegant Black Dress",
-                    "Dresses",
-                    "Black",
-                    "Zara",
-                    "https://images.unsplash.com/photo-1743079701830-c4a45ddc11a1?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
-                    45.0,
-                    "USD",
-                    False,
-                    "All Season",
-                    "2026-01-15",
-                    6,
-                ),
-                (
-                    "5",
-                    "White Sneakers",
-                    "Shoes",
-                    "White",
-                    "Nike",
-                    "https://images.unsplash.com/photo-1651371409956-20e79c06a8bb?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
-                    55.0,
-                    "USD",
-                    True,
-                    "All Season",
-                    "2026-02-05",
-                    18,
-                ),
-                (
-                    "6",
-                    "Summer Floral Dress",
-                    "Dresses",
-                    "Multi",
-                    "Mango",
-                    "https://images.unsplash.com/photo-1754316715606-e50b4d0c2598?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
-                    38.0,
-                    "USD",
-                    False,
-                    "Summer",
-                    "2025-07-11",
-                    9,
-                ),
-                (
-                    "7",
-                    "Leather Jacket",
-                    "Outerwear",
-                    "Brown",
-                    "AllSaints",
-                    "https://images.unsplash.com/photo-1521223890158-f9f7c3d5d504?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080",
-                    88.0,
-                    "USD",
-                    True,
-                    "Winter",
-                    "2025-10-19",
-                    12,
-                ),
-            ]
-            for seed in seed_items:
-                execute(
-                    connection,
-                    """
-                    INSERT INTO closet_items (
-                        id, user_id, name, category, color, brand, image, price, currency, is_favorite, season, purchase_date, wear_count, created_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    """,
-                    (seed[0], first_user_id, *seed[1:], datetime.utcnow()),
-                )
-
-        if scalar(connection, "SELECT COUNT(*) FROM outfits") == 0:
-            outfits = [
-                ("o1", "Weekend Coffee", "2026-03-15"),
-                ("o2", "Office Ready", "2026-03-20"),
-            ]
-            for outfit_id, name, created_date in outfits:
-                execute(
-                    connection,
-                    "INSERT INTO outfits (id, user_id, name, created_date, created_at) VALUES (%s, %s, %s, %s, %s)",
-                    (outfit_id, first_user_id, name, created_date, datetime.utcnow()),
-                )
-            for outfit_id, item_id in [
-                ("o1", "1"),
-                ("o1", "3"),
-                ("o1", "5"),
-                ("o2", "2"),
-                ("o2", "3"),
-                ("o2", "5"),
-            ]:
-                execute(
-                    connection,
-                    "INSERT INTO outfit_items (outfit_id, item_id) VALUES (%s, %s)",
-                    (outfit_id, item_id),
-                )
-
-        if scalar(connection, "SELECT COUNT(*) FROM chat_messages") == 0:
-            for text, sender in [
-                ("Hi, is the cardigan still available?", "me"),
-                ("Yes, it is. I can ship tomorrow.", "them"),
-                ("Great. Can you share the measurements?", "me"),
-                ("Sure, I'll send them in a minute.", "them"),
-            ]:
-                execute(
-                    connection,
-                    "INSERT INTO chat_messages (user_id, text, sender, created_at) VALUES (%s, %s, %s, %s)",
-                    (first_user_id, text, sender, datetime.utcnow()),
-                )

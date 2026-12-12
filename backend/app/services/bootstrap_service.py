@@ -64,6 +64,7 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
             FROM marketplace_listings l
             LEFT JOIN marketplace_favorites mf
                 ON mf.listing_id = l.id AND mf.user_id = %s
+            WHERE l.user_id IS NOT NULL
             ORDER BY l.created_at DESC
             """,
             (user["id"],),
@@ -196,6 +197,7 @@ def fetch_marketplace_page(connection: Connection[Any], user_id: int, limit: int
         l.is_favorite, l.is_nearby, (mf.user_id IS NOT NULL) AS viewer_is_favorite
         FROM marketplace_listings l LEFT JOIN marketplace_favorites mf
           ON mf.listing_id = l.id AND mf.user_id = %s
+        WHERE l.user_id IS NOT NULL
         ORDER BY l.created_at DESC, l.id DESC LIMIT %s OFFSET %s""", (user_id, limit + 1, offset))
     return {"items": [parse_listing(row) for row in rows[:limit]], "hasMore": len(rows) > limit}
 

@@ -1,0 +1,84 @@
+name: Bug report
+description: 可复现的功能偏差或有证据的异常。安全问题请先阅读 SECURITY.md，勿公开细节。
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: 提交前搜索重复问题。标题概括触发条件和偏差。只用合成数据，不上传凭据或私人图片。表单是初评，维护者核实并同步标签。
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options: [P0, P1, P2, P3]
+    validations:
+      required: true
+  - type: dropdown
+    id: confirmation
+    attributes:
+      label: Confirmation status
+      options: [Unverified, Confirmed with reproducible evidence]
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options: [auth, access, data, images, security, functionality, performance, ui, tooling]
+    validations:
+      required: true
+  - type: input
+    id: component
+    attributes:
+      label: Affected component
+      description: 模块、环境、版本或提交、受影响的发布范围。
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: File path and line number
+      placeholder: "frontend/src/app/routes.tsx:33 @ commit，未知请注明待定位并提供页面"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Evidence
+      description: 脱敏测试结果、最小代码证据或错误摘要。
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Expected behavior
+      description: 说明预期和依据。
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Actual behavior
+      description: 说明实际偏差和频率。
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to reproduce
+      description: 列出前提、合成数据和复现步骤。
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Impact
+      description: 说明用户范围、数据风险、恢复方法和可用替代路径。
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Suggested fix
+      description: 说明修复方向，未知时写明需调查的点。
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Regression test
+      description: 列出应失败再通过的场景及验收条件。
+    validations:
+      required: true

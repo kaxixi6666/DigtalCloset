@@ -88,6 +88,7 @@ describe("account data loading", () => {
     bootstrap.mockReturnValue(pending.promise);
     renderApp("/profile");
     expect(screen.getByRole("status")).toHaveTextContent("Loading...");
+    expect(screen.getByRole("link", { name: "Profile" })).toBeInTheDocument();
     expect(screen.queryByRole("heading")).not.toBeInTheDocument();
     await act(async () => pending.resolve(account));
     expect(await screen.findByRole("heading", { name: "My Account" })).toBeInTheDocument();

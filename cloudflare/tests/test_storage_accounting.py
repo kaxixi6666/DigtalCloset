@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import secrets
 import sqlite3
 import sys
 import types
@@ -135,6 +136,30 @@ class StorageAccountingTests(unittest.IsolatedAsyncioTestCase):
 
     def expire_pending(self):
         self.db.db.execute("UPDATE pending_images SET created_at = '2000-01-01T00:00:00+00:00'")
+
+    async def test_foreign_delete_preserves_owner_record_object_and_quota(self):
+        item = await self.create(1)
+        objects = self.bucket.objects.copy()
+        token = secrets.token_urlsafe()
+        self.db.db.execute("INSERT INTO users (id,username,email,password) VALUES (2,'B','b@example.invalid','x')")
+        self.db.db.execute("INSERT INTO auth_sessions VALUES (?,2,'2999-01-01T00:00:00+00:00')",
+                           (hashlib.sha256(token.encode()).hexdigest(),))
+        await self.worker.delete_item(item["id"], self.request, "Bearer " + token)
+        self.assertEqual(self.db.db.execute("SELECT user_id FROM closet_items WHERE id=?", (item["id"],)).fetchone()[0], 1)
+        self.assertEqual(self.bucket.objects, objects)
+        await self.assert_counters_match_bucket()
+        await self.worker.delete_item(item["id"], self.request, self.auth)
+        self.assertFalse(self.bucket.objects)
+        await self.assert_counters_match_bucket()
+
+    async def test_expired_session_cannot_delete_images(self):
+        item = await self.create(1)
+        self.db.db.execute("UPDATE auth_sessions SET expires_at='2000-01-01T00:00:00+00:00'")
+        with self.assertRaises(fastapi.HTTPException) as error:
+            await self.worker.delete_item(item["id"], self.request, self.auth)
+        self.assertEqual(error.exception.status_code, 401)
+        self.assertTrue(self.bucket.objects)
+        self.assertEqual(self.db.db.execute("SELECT count(*) FROM closet_items").fetchone()[0], 1)
 
     async def test_dead_request_is_swept_and_refunded(self):
         class Killed(BaseException):  # like a terminated isolate: no except block runs

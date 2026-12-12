@@ -1,3 +1,4 @@
+import { useI18n } from "../../i18n";
 import { useEffect } from "react";
 import { useRouteError } from "react-router";
 
@@ -14,6 +15,7 @@ export function shouldReloadChunk(error: unknown, lastReload: number, now: numbe
 /** Recovers an older open tab after a deployment removes its referenced page bundle. */
 export function ChunkLoadRecovery() {
   const error = useRouteError();
+  const { t } = useI18n();
 
   useEffect(() => {
     const now = Date.now();
@@ -24,7 +26,7 @@ export function ChunkLoadRecovery() {
   }, [error]);
 
   return <div role="alert" className="flex min-h-screen flex-col items-center justify-center gap-3 px-6 text-center">
-    <p>页面加载失败，请刷新后重试。</p>
-    <button type="button" className="rounded-xl bg-[#a9c8b5] px-5 py-3" onClick={() => window.location.reload()}>刷新页面</button>
+    <p>{t("pageLoadError")}</p>
+    <button type="button" className="rounded-xl bg-[#a9c8b5] px-5 py-3" onClick={() => window.location.reload()}>{t("refreshPage")}</button>
   </div>;
 }

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 
-const getLocalizedCategoryLabel = (category: string, t: (key: string) => string) => {
+const getLocalizedCategoryLabel = (category: string, t: ReturnType<typeof useI18n>["t"]) => {
   if (category === "Tops") return t("categoryTops");
   if (category === "Bottoms") return t("categoryBottoms");
   if (category === "Dresses") return t("categoryDresses");

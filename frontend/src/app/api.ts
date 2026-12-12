@@ -76,12 +76,11 @@ function endExpiredSession(status: number, path: string, token: string | null) {
   window.location.assign(`${base.startsWith(".") ? "/" : base}login`);
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: Omit<RequestInit, "headers">): Promise<T> {
   const token = getAuthToken();
   const headers = {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(init?.headers ?? {}),
   };
   const url = buildUrl(path);
 

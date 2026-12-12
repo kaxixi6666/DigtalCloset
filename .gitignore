@@ -49,4 +49,7 @@ backups/
 # Misc
 # ======================
 coverage/
+frontend/.lighthouseci/
+frontend/test-results/
+frontend/playwright-report/
 .cache/

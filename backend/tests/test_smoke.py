@@ -279,12 +279,8 @@ class BackendSmokeTests(unittest.TestCase):
             if "select count(*)" in normalized and "from closet_items where user_id = %s" in normalized:
                 return {"item_count": sum(item["user_id"] == params[0] for item in self.db.items_by_id.values())}
 
-            if "select id, username, email" in normalized and "from users where email = %s and password = %s" in normalized:
-                email, password = params
-                user = self.db.users_by_email.get(email)
-                if user and user["password"] == password:
-                    return {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
-                return None
+            if ", password from users where email = %s" in normalized:
+                return self.db.users_by_email.get(params[0])
 
             if "select id from users where email = %s" in normalized:
                 email = params[0]
@@ -401,6 +397,11 @@ class BackendSmokeTests(unittest.TestCase):
 
         def fake_execute(_connection, query, params=()):
             normalized = " ".join(query.lower().split())
+
+            if "update users set password =" in normalized:
+                digest, owner = params
+                next(u for u in self.db.users_by_email.values() if u["id"] == owner)["password"] = digest
+                return
 
             if "insert into closet_items" in normalized:
                 (
@@ -1310,6 +1311,32 @@ class BackendSmokeTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 502)
         self.assertEqual(error.exception.detail, "Unable to send verification email")
 
+    def test_legacy_password_upgrades_only_on_success(self):
+        from secrets import token_urlsafe
+        user = self.db.users_by_email["maya@example.com"]
+        password = token_urlsafe()
+        user["password"] = password
+        with self.assertRaises(auth_service.HTTPException) as error:
+            auth_service.login_user(None, user["email"], token_urlsafe())
+        self.assertEqual(error.exception.status_code, 401)
+        self.assertTrue(user["password"] == password)
+        auth_service.login_user(None, user["email"], password)
+        self.assertFalse(user["password"] == password)
+        self.assertTrue(auth_service.verify_password(password, user["password"]))
+        self.assertFalse(auth_service.verify_password(user["password"], user["password"]))
+
+    def test_registration_salts_each_password(self):
+        from secrets import token_urlsafe
+        password = token_urlsafe()
+        stored = []
+        for email in ("one@example.invalid", "two@example.invalid"):
+            auth_service.register_user(None, None, email, password)
+            stored.append(self.db.users_by_email[email]["password"])
+        self.assertFalse(stored[0] == stored[1])
+        for digest in stored:
+            self.assertTrue(auth_service.verify_password(password, digest))
+            self.assertFalse(auth_service.verify_password(token_urlsafe(), digest))
+
     def test_login_verification_code_flow_supports_email_and_phone_without_changing_password_login(self):
         with self.subTest("email login with verification code"):
             send_response = auth_router_module.send_login_code(
@@ -1579,3 +1606,18 @@ class SessionSecurityTests(unittest.TestCase):
                 profile_router_module.get_profile_avatar(1, "a" * 32, None, "Bearer session")
         self.assertEqual(error.exception.status_code, 404)
         read.assert_not_called()
+
+class StartupSecurityTests(unittest.TestCase):
+    def test_bootstrap_is_schema_only_even_on_restart(self):
+        from app import init_db
+        with patch.object(init_db, "get_db"), patch.object(init_db, "execute") as run:
+            init_db.init_db()
+            init_db.init_db()
+        self.assertTrue(run.called)
+        for call in run.call_args_list:
+            self.assertIn(call.args[1].strip().split()[0].upper(), {"CREATE", "ALTER"})
+
+    def test_membership_exposes_only_read_access(self):
+        from app.routers.membership import router
+        self.assertEqual({(r.path, method) for r in router.routes for method in r.methods},
+                         {("/api/membership/me", "GET")})

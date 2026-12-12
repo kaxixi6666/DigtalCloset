@@ -3,63 +3,23 @@ name: Cloudflare staging
 on:
   push:
     branches: [migration/cloudflare, codex/cloudflare-migration]
-  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+  issues: read
 
 jobs:
-  validate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - uses: astral-sh/setup-uv@v6
-      - run: npm ci
-        working-directory: frontend
-      - run: npm run lint && npm test
-        working-directory: frontend
-      - run: npm run build
-        working-directory: frontend
-        env:
-          VITE_API_BASE_URL: ''
-          VITE_NATIVE_API_BASE_URL: ''
-          VITE_DEPLOY_BASE: /
-      - run: python -m unittest discover -s cloudflare/tests -q
-      - run: uv sync --locked
-        working-directory: cloudflare
-      - run: uv run python -m py_compile src/main.py src/security.py
-        working-directory: cloudflare
-      - run: uv run python -m unittest discover -s tests -p test_storage_accounting.py
-        working-directory: cloudflare
-      - name: Test Python Worker with local D1 and R2
-        working-directory: cloudflare
-        shell: bash
-        run: |
-          cp .dev.vars.example .dev.vars
-          for file in migrations/*.sql; do
-            uv run pywrangler d1 execute digitalcloset-staging --file "$file" --local
-          done
-          uv run pywrangler dev --local --port 8787 > /tmp/digitalcloset-worker.log 2>&1 &
-          worker_pid=$!
-          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
-          for attempt in {1..45}; do
-            if curl --fail --silent http://127.0.0.1:8787/healthz > /dev/null; then break; fi
-            sleep 2
-          done
-          curl --fail --silent http://127.0.0.1:8787/healthz > /dev/null
-          CLOSET_LOCAL_WORKER_URL=http://127.0.0.1:8787 python -m unittest discover -s tests -q
+  gate:
+    uses: ./.github/workflows/quality-gate.yml
+    permissions:
+      contents: read
+      issues: read
+    with:
+      release: true
 
   staging:
-    needs: validate
+    needs: gate
     if: >-
       (github.event_name == 'workflow_dispatch' ||
        (github.event_name == 'push' && github.ref == 'refs/heads/migration/cloudflare'))
