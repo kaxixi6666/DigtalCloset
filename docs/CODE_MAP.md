@@ -2,7 +2,8 @@
 
 ## Top Level
 - `frontend/`: frontend application
-- `backend/`: Python API and database
+- `cloudflare/` — staging Worker, D1 migrations and R2 bindings
+- `backend/` — legacy FastAPI and PostgreSQL
 - `docs/`: project memory and technical notes
 - `guidelines/`: imported reference material
 
@@ -15,6 +16,11 @@
 - `frontend/src/app/app-data.tsx`
 - `frontend/src/app/i18n.tsx`
 - `frontend/src/app/types.ts`
+
+### Data and media
+- [Currency conversion](../frontend/src/app/currency.ts)
+- [Session storage](../frontend/src/app/auth.ts)
+- [Image compression](../frontend/src/app/components/items/item-image.ts) and [authenticated rendering](../frontend/src/app/components/items/ProtectedImage.tsx)
 
 ### Layout
 - `frontend/src/app/components/Root.tsx`
@@ -33,10 +39,17 @@
 - `frontend/src/app/components/screens/LoginScreen.tsx`
 - `frontend/src/app/components/screens/RegisterScreen.tsx`
 
-## Backend Code Map
-- `backend/main.py`: current single-file backend implementation
+## Cloudflare and verification
+- [Request routing, ASGI and API](../cloudflare/src/main.py) · [Password hashing](../cloudflare/src/security.py)
+- [Bindings and assets](../cloudflare/wrangler.jsonc) · [D1 migrations](../cloudflare/migrations/) · [Worker tests](../cloudflare/tests/)
+- [Browser sessions and closet tests](../frontend/e2e/session.spec.ts) · [Lighthouse budgets](../frontend/lighthouserc.cjs)
+- [CI](../.github/workflows/ci.yml) · [Quality gate](../.github/workflows/quality-gate.yml) · [Staging deployment](../.github/workflows/cloudflare.yml)
+- [Bug triage](../BUG_POLICY.md) · [Private security reports](../SECURITY.md) · [Migration status](cloudflare-migration.md)
+
+## Legacy backend
+- `backend/main.py`: application entry point
 - `backend/requirements.txt`: backend dependencies
-- `backend/app/`: placeholder for future modular structure
+- `backend/app/`: routers, services, db.py and init_db.py
 - `docker-compose.yml`: local PostgreSQL, backend, and frontend services
 
 ## Documentation Map

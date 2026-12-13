@@ -77,6 +77,13 @@ This document defines the rules AI agents must follow when working on the Digita
 - Check the final Git diff for unintended changes and accidental secret exposure.
 - Report failed or skipped checks. Never claim that unexecuted tests have passed.
 
+## Documentation review
+
+- Before committing a change, compare its behavior and configuration with the relevant docs. Update affected docs in the same commit as the implementation. If none apply, state why in the handoff. Avoid unrelated edits.
+- Check [frontend](docs/frontend.md) for UI, languages and clients, [API](docs/api.md) for contracts, [backend](docs/backend.md) for server behavior, and [database](docs/database.md) for migrations and storage. Update [the code map](docs/CODE_MAP.md) when entry points move.
+- For deployment, environment or domain changes, check [README](README.md) and [migration notes](docs/cloudflare-migration.md). Review [security guidance](SECURITY.md) for security policy changes. Record milestones and outstanding verification in [TASK](docs/TASK.md), linking the relevant Issue.
+- Verify local links, commands, paths and examples against the target commit. Distinguish local changes, staging and production. Never include private values or run a remote migration just to test documentation.
+
 ## Performance
 
 - Identify performance bottlenecks before optimizing.

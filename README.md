@@ -1,21 +1,6 @@
 # Closet+
 
-Cloudflare migration is in progress on `codex/cloudflare-migration`. The new environment starts with an empty D1 database and private R2 storage; no historical accounts or images are copied. The old Render/PostgreSQL and GitHub Pages services remain the rollback path. See [the migration status and gates](docs/cloudflare-migration.md). The Worker currently implements only part of the API and must not receive production traffic.
-
-Local Cloudflare development after installing `uv` and Node.js:
-
-```bash
-cd frontend
-npm ci
-VITE_API_BASE_URL= VITE_NATIVE_API_BASE_URL= VITE_DEPLOY_BASE=/ npm run build
-cd ../cloudflare
-uv sync --locked
-cp .dev.vars.example .dev.vars
-uv run pywrangler d1 execute digitalcloset-staging --file migrations/0001_initial.sql --local
-uv run pywrangler dev --local
-```
-
-The local Wrangler simulator provides D1 and R2 bindings without creating paid cloud resources. For a permanent staging environment, configure a Cloudflare account, create an empty D1 database, obtain approval before R2 subscription, set the Wrangler resource IDs, and use GitHub environment secrets for `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The `cloudflare-staging` GitHub environment and `CLOUDFLARE_STAGING_READY` repository variable gate the manual staging deploy job. Production deployment is not configured.
+[Cloudflare staging](https://digitalcloset-staging.kaxixi.workers.dev/) runs on `migration/cloudflare`. Use synthetic accounts only. [Local Worker setup and tests](docs/backend.md) cover both D1 migrations. See [deployment gates](docs/cloudflare-migration.md) and [release status](docs/TASK.md). Production cutover is pending. Preserve Render, PostgreSQL and GitHub Pages for rollback.
 
 Languages: [中文](#中文) | [日本語](#日本語) | [English](#english)
 
@@ -43,15 +28,15 @@ Closet+ 是一个移动端优先的数字衣橱与二手服饰交易应用。用
 ### 技术栈
 
 - Frontend: React, Vite, TypeScript, React Router, Tailwind CSS, Capacitor
-- Backend: FastAPI, Python, psycopg
-- Database: PostgreSQL
-- Deployment: Docker Compose, Caddy, Render, Netlify, GitHub Actions
+- Cloudflare staging — Python Workers, FastAPI, D1, private R2, Workers Static Assets, GitHub Actions
+- Legacy — FastAPI, psycopg, PostgreSQL, Docker Compose, Caddy, Render, GitHub Pages
 
 ### 仓库结构
 
 ```text
 digitalcloset/
 ├── frontend/              # React + Vite 客户端与 Android Capacitor 工程
+├── cloudflare/            # Python Worker, D1 migrations, Wrangler
 ├── backend/               # FastAPI API、routers、services、数据库初始化
 ├── docs/                  # 细分设计、接口、数据库和任务文档
 ├── docker-compose.yml     # 本地或服务器 Docker 编排
@@ -62,7 +47,7 @@ digitalcloset/
 └── README.md              # 项目入口
 ```
 
-### 本地运行
+### 本地运行（旧版 PostgreSQL）
 
 ```bash
 cd frontend
@@ -73,7 +58,8 @@ npm run dev
 ```bash
 docker compose up db -d
 pip install -r backend/requirements.txt
-export DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/closetplus
+: "${DATABASE_URL:?Set DATABASE_URL for local PostgreSQL first}"
+export DATABASE_URL
 uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -102,7 +88,7 @@ npm run test
 
 ```bash
 cd backend
-pytest
+python ../.github/scripts/run_tests.py
 ```
 
 ## 日本語
@@ -129,15 +115,15 @@ Closet+ は、モバイルファーストのデジタルクローゼット兼セ
 ### 技術スタック
 
 - Frontend: React, Vite, TypeScript, React Router, Tailwind CSS, Capacitor
-- Backend: FastAPI, Python, psycopg
-- Database: PostgreSQL
-- Deployment: Docker Compose, Caddy, Render, Netlify, GitHub Actions
+- Cloudflare staging — Python Workers, FastAPI, D1, private R2, Workers Static Assets, GitHub Actions
+- Legacy — FastAPI, psycopg, PostgreSQL, Docker Compose, Caddy, Render, GitHub Pages
 
 ### リポジトリ構成
 
 ```text
 digitalcloset/
 ├── frontend/              # React + Vite クライアントと Android Capacitor プロジェクト
+├── cloudflare/            # Python Worker, D1 migrations, Wrangler
 ├── backend/               # FastAPI API、routers、services、DB 初期化
 ├── docs/                  # 詳細設計、API、DB、タスク関連ドキュメント
 ├── docker-compose.yml     # ローカルまたはサーバー向け Docker 構成
@@ -148,7 +134,7 @@ digitalcloset/
 └── README.md              # プロジェクト入口
 ```
 
-### ローカル実行
+### ローカル実行（旧 PostgreSQL 環境）
 
 ```bash
 cd frontend
@@ -159,7 +145,8 @@ npm run dev
 ```bash
 docker compose up db -d
 pip install -r backend/requirements.txt
-export DATABASE_URL=postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus
+: "${DATABASE_URL:?Set DATABASE_URL for local PostgreSQL first}"
+export DATABASE_URL
 uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -188,7 +175,7 @@ npm run test
 
 ```bash
 cd backend
-pytest
+python ../.github/scripts/run_tests.py
 ```
 
 ## English
@@ -215,15 +202,15 @@ This repository separates documentation into two main topics:
 ### Tech Stack
 
 - Frontend: React, Vite, TypeScript, React Router, Tailwind CSS, Capacitor
-- Backend: FastAPI, Python, psycopg
-- Database: PostgreSQL
-- Deployment: Docker Compose, Caddy, Render, Netlify, GitHub Actions
+- Cloudflare staging — Python Workers, FastAPI, D1, private R2, Workers Static Assets, GitHub Actions
+- Legacy — FastAPI, psycopg, PostgreSQL, Docker Compose, Caddy, Render, GitHub Pages
 
 ### Repository Structure
 
 ```text
 digitalcloset/
 ├── frontend/              # React + Vite client and Android Capacitor project
+├── cloudflare/            # Python Worker, D1 migrations, Wrangler
 ├── backend/               # FastAPI API, routers, services, and DB initialization
 ├── docs/                  # Detailed API, database, frontend, backend, and task docs
 ├── docker-compose.yml     # Local or server Docker orchestration
@@ -234,7 +221,7 @@ digitalcloset/
 └── README.md              # Project entrypoint
 ```
 
-### Local Development
+### Local Development (legacy PostgreSQL)
 
 ```bash
 cd frontend
@@ -245,7 +232,8 @@ npm run dev
 ```bash
 docker compose up db -d
 pip install -r backend/requirements.txt
-export DATABASE_URL=postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus
+: "${DATABASE_URL:?Set DATABASE_URL for local PostgreSQL first}"
+export DATABASE_URL
 uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -274,5 +262,5 @@ npm run test
 
 ```bash
 cd backend
-pytest
+python ../.github/scripts/run_tests.py
 ```
