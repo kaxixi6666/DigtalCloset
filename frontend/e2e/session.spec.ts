@@ -55,6 +55,8 @@ test("sign in, refresh the profile, then open the closet on demand", async ({ pa
   await page.getByRole("link", { name: "Closet", exact: true }).click();
   await expect(page.getByRole("heading", { name: "My Closet" })).toBeVisible();
   await expect(page.getByText("No items match this filter.")).toBeVisible();
+  const emptyCard = page.locator("section").filter({ hasText: "Total items" });
+  await expect(emptyCard.getByText("0", { exact: true })).toHaveCount(5);
   expect(closetRequests).toBe(1);
 });
 
@@ -71,8 +73,8 @@ for (const [language, label, currency] of [
       localStorage.setItem("closet-plus-auth-email", email);
     }, { language, email, token: randomUUID() });
     const items = [
-      { id: 1, name: "Coat", category: "Outerwear", season: "Winter", price: 1100, currency: "JPY", image: "" },
-      { id: 2, name: "Shirt", category: "Tops", season: "Summer", price: 10, currency: "USD", image: "" },
+      { id: 1, name: "Coat", category: "Outerwear", season: "Winter/Fall/Autumn", price: 1100, currency: "JPY", image: "" },
+      { id: 2, name: "Shirt", category: "Tops", season: "Spring/Summer", price: 10, currency: "USD", image: "" },
     ];
     await page.route(baseURL + "/api/**", route => {
       const path = new URL(route.request().url()).pathname;
@@ -88,12 +90,23 @@ for (const [language, label, currency] of [
     const card = page.locator("section").filter({ hasText: label });
     const picker = card.getByRole("combobox");
     await expect(card.getByText("2", { exact: true })).toBeVisible();
+    await expect(card.getByText("1", { exact: true })).toHaveCount(4);
     await expect(picker).toHaveValue(currency);
     await expect(picker.locator("option")).toHaveText(["JPY", "USD", "CNY"]);
     if (language === "en") {
       await page.getByRole("button", { name: "Summer", exact: true }).click();
       await expect(page.getByText("Outerwear", { exact: true })).toHaveCount(1);
-      await expect(card.getByText("2", { exact: true })).toBeVisible();
+      await expect(card.getByRole("button", { name: "Summer 1" })).toHaveAttribute("aria-pressed", "true");
+      for (const season of ["Spring", "Summer", "Autumn", "Winter"]) {
+        await card.getByRole("button", { name: `${season} 1` }).click();
+        const coatVisible = season === "Autumn" || season === "Winter";
+        await expect(page.getByText("Outerwear", { exact: true })).toHaveCount(coatVisible ? 2 : 1);
+        await expect(page.getByText("Tops", { exact: true })).toHaveCount(coatVisible ? 1 : 2);
+        await expect(card.getByText("2", { exact: true })).toBeVisible();
+      }
+      await card.getByRole("button", { name: "Total items 2" }).click();
+      await expect(page.getByText("Tops", { exact: true })).toHaveCount(2);
+      await expect(page.getByText("Outerwear", { exact: true })).toHaveCount(2);
     }
     for (const [value, amount] of [["USD", "$20"], ["JPY", "¥2,200"], ["RMB", "CN¥142"]]) {
       await picker.selectOption(value);

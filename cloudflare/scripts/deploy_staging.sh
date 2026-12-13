@@ -7,7 +7,7 @@ exec > >(tee .wrangler/deploy-staging.log) 2>&1
 
 BUCKET=digitalcloset-staging-private
 DB=digitalcloset-staging
-URL=https://digitalcloset-staging.xia-sisi-xv0.workers.dev
+URL=https://digitalcloset-staging.kaxixi.workers.dev
 wr() { npx --yes wrangler "$@"; }
 
 echo "== account";  wr whoami

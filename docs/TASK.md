@@ -12,9 +12,11 @@
 |域名|账户免费子域名已更换。[衣柜](https://digitalcloset-staging.kaxixi.workers.dev/closet/) 与健康检查返回 200，未登录的私人摘要接口返回 401。Android 本地调试包已构建，尚未验证真机完整流程|
 |文档|[#7](https://github.com/kaxixi6666/DigtalCloset/issues/7) 同步常用文档、迁移现状和变更检查规则|
 
-## 本地待发布
+## 四季统计与测试站地址
 
-四季统计与点击筛选尚未包含在上述版本。本地模拟数据验证了跨季计数、筛选与总数复位。三种语言在 320、375、430、1280 像素视口下卡片宽高与改动前一致。发布前应同时提交页面和 Playwright 用例，检查部署结果后更新此处。
+在上述版本之后，[衣柜页面](../frontend/src/app/components/screens/ClosetScreen.tsx) 新增四季统计与点击筛选，[Playwright 用例](../frontend/e2e/session.spec.ts) 同步覆盖空衣柜、跨季计数、秋季别名及总数复位。本地使用模拟数据验证。三种语言在 320、375、430、1280 像素视口下卡片宽高与改动前一致。
+
+[部署脚本](../cloudflare/scripts/deploy_staging.sh) 的检查地址已更新为 `digitalcloset-staging.kaxixi.workers.dev`。脚本会写入测试数据，不能当作只读检查使用。实际发布状态见 [Cloudflare staging 工作流](https://github.com/kaxixi6666/DigtalCloset/actions/workflows/cloudflare.yml)。
 
 ## 正式切换前
 
