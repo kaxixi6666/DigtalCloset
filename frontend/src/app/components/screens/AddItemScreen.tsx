@@ -1,3 +1,4 @@
+import { getPreferredCurrency } from "../../currency";
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useNavigate } from "react-router";
@@ -20,7 +21,7 @@ export function AddItemScreen() {
     purchaseDate: "",
     price: "",
     currency:
-    language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD",
+    getPreferredCurrency(language),
     previewImage: null,
   }));
   const [isSaving, setIsSaving] = useState(false);
@@ -29,7 +30,7 @@ export function AddItemScreen() {
   useEffect(() => {
     setFormState((current) => ({
       ...current,
-      currency: language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD",
+      currency: getPreferredCurrency(language),
     }));
   }, [language]);
 

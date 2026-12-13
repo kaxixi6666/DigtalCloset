@@ -1461,6 +1461,18 @@ class AuthenticationTargetValidationTests(unittest.TestCase):
 
 
 class LightweightDataTests(unittest.TestCase):
+    def test_disabled_language_is_not_written_or_returned(self):
+        from app.services import bootstrap_service
+        with patch.object(settings_service, "execute") as write:
+            with self.assertRaises(settings_service.HTTPException) as error:
+                settings_service.update_language(object(), 4, "th")
+            self.assertEqual(error.exception.status_code, 400)
+            write.assert_not_called()
+        counts = {"total_items": 0, "listings": 0, "favorites": 0, "language": "th"}
+        user = {"id": 4, "username": "Demo", "email": "demo@example.invalid", "avatar_url": None}
+        with patch.object(bootstrap_service, "fetch_one", return_value=counts):
+            self.assertEqual(bootstrap_service.fetch_profile_summary(object(), user)["settings"]["language"], "en")
+
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "Pillow not installed")
     def test_thumbnail_is_resized_and_original_route_keeps_full_resolution(self):
         from io import BytesIO

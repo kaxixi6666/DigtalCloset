@@ -37,6 +37,7 @@ GLOBAL_USAGE = ("(SELECT COALESCE(SUM(image_bytes), 0) FROM closet_items) + "
 REFERENCED = ("(EXISTS (SELECT 1 FROM closet_items WHERE image_key = {0}) OR "
               "EXISTS (SELECT 1 FROM users WHERE avatar_key = {0}))")
 VERIFICATION_CODE_TTL_SECONDS = 300
+SUPPORTED_LANGUAGES = {"en", "zh", "ja"}  # "th" disabled
 # Mock verification proves nothing about ownership, so it only serves reserved test domains.
 MOCK_EMAIL_DOMAINS = ("@example.com", "@example.org", "@example.net", ".test", ".invalid", "@mock.local")
 
@@ -475,7 +476,7 @@ async def summary(request: Request, authorization: str | None = Header(default=N
             "gender": user.gender, "birthday": user.birthday, "address": user.address,
             "totalItems": counts.total_items, "listings": counts.listings, "favorites": counts.favorites,
         },
-        "settings": {"language": counts.language or "en"},
+        "settings": {"language": counts.language if counts.language in SUPPORTED_LANGUAGES else "en"},
         "membership": membership_result(user),
     }
 
@@ -893,7 +894,7 @@ class LanguageUpdate(BaseModel):
 async def update_language(payload: LanguageUpdate, request: Request,
                           authorization: str | None = Header(default=None)) -> dict[str, str]:
     user = await authenticated_user(request, authorization)
-    if payload.language not in {"en", "zh", "ja", "th"}:
+    if payload.language not in SUPPORTED_LANGUAGES:
         raise HTTPException(status_code=400, detail="Unsupported language")
     await request.scope["env"].DB.prepare(
         "INSERT INTO settings (id, language) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET language = excluded.language"

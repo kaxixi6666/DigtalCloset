@@ -8,6 +8,7 @@ from psycopg import Connection
 from app.db import fetch_all, fetch_one
 from app.services.item_service import parse_item, parse_listing
 from app.services.avatar_service import avatar_reference
+from app.services.settings_service import SUPPORTED_LANGUAGES
 
 
 def is_premium(membership_type: str, membership_expires_at: datetime | None) -> bool:
@@ -126,7 +127,7 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
             "favorites": len([item for item in items if item["isFavorite"]]) + (marketplace_favorite_count or 0),
         },
         "settings": {
-            "language": settings["language"] if settings else "en",
+            "language": settings["language"] if settings and settings["language"] in SUPPORTED_LANGUAGES else "en",
         },
         "membership": {
             "plan": membership_type,
@@ -166,7 +167,7 @@ def fetch_profile_summary(connection: Connection[Any], user: dict[str, Any]) -> 
             "totalItems": counts["total_items"], "listings": counts["listings"],
             "favorites": counts["favorites"],
         },
-        "settings": {"language": counts["language"] or "en"},
+        "settings": {"language": counts["language"] if counts["language"] in SUPPORTED_LANGUAGES else "en"},
         "membership": {
             "plan": membership_type, "isPremium": premium_status,
             "status": "active" if premium_status else "inactive",

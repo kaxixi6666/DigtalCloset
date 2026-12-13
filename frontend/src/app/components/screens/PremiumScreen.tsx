@@ -9,7 +9,7 @@ const localeByLanguage = {
   en: "en-US",
   zh: "zh-CN",
   ja: "ja-JP",
-  th: "th-TH",
+  // th: "th-TH",
 } as const;
 
 /** Renders membership status, limits, and upgrade options. */

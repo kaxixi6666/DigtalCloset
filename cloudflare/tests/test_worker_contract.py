@@ -87,9 +87,11 @@ class FrontendContractTests(unittest.TestCase):
         self.assertEqual(self.ok("/api/data/messages")[0]["text"], "hi")
 
     def test_every_language_offered_by_settings(self):
-        for language in ("ja", "zh", "en", "th"):
+        for language in ("ja", "en", "zh"):
             self.assertEqual(self.ok("/api/settings/language", "PUT", {"language": language})["language"], language)
-        self.assertEqual(self.ok("/api/data/summary")["settings"]["language"], "th")
+            self.assertEqual(self.ok("/api/data/summary")["settings"]["language"], language)
+        self.assertEqual(self.request("/api/settings/language", "PUT", {"language": "th"}, self.token)[0], 400)
+        self.assertEqual(self.ok("/api/data/summary")["settings"]["language"], "zh")
 
     def test_profile_fields_can_be_cleared(self):
         filled = {"username": "Mika", "gender": "female", "birthday": "2000-01-01", "address": "Nara"}

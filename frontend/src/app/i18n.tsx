@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-export type SupportedLanguage = "en" | "zh" | "ja" | "th";
+import type { SupportedLanguage } from "./types";
+export type { SupportedLanguage } from "./types";
 
 type TranslationParams = Record<string, string | number>;
 
@@ -225,7 +226,7 @@ const resources = {
     languageZh: "中文",
     languageEn: "English",
     languageJa: "日本語",
-    languageTh: "ไทย",
+    // languageTh: "ไทย",
     "auth.login": "Login",
     "auth.accountLoadFailed": "Unable to load your account. Please retry.",
     "auth.retryAccountLoad": "Retry",
@@ -504,7 +505,7 @@ const resources = {
     languageZh: "中文",
     languageEn: "English",
     languageJa: "日本語",
-    languageTh: "ไทย",
+    // languageTh: "ไทย",
     "auth.login": "登录",
     "auth.register": "注册",
     "auth.email": "邮箱",
@@ -783,7 +784,7 @@ const resources = {
     languageZh: "中文",
     languageEn: "English",
     languageJa: "日本語",
-    languageTh: "ไทย",
+    // languageTh: "ไทย",
     "auth.login": "ログイン",
     "auth.register": "登録",
     "auth.email": "メールアドレス",
@@ -844,6 +845,7 @@ const resources = {
     autumn: "秋",
     winter: "冬",
   },
+  /* Thai translations retained for possible reactivation.
   th: {
     navCloset: "ตู้เสื้อผ้า",
     navOutfit: "ลุค",
@@ -1123,6 +1125,7 @@ const resources = {
     autumn: "ฤดูใบไม้ร่วง",
     winter: "ฤดูหนาว",
   },
+  */
 } as const;
 
 type TranslationKey = keyof typeof resources.en;
@@ -1132,11 +1135,11 @@ function resolveSystemLanguage(): SupportedLanguage {
   const locales = navigator.languages && navigator.languages.length > 0 ? navigator.languages : [navigator.language];
   const match = locales
     .map((locale) => locale.toLowerCase())
-    .find((locale) => locale.startsWith("zh") || locale.startsWith("ja") || locale.startsWith("th") || locale.startsWith("en"));
+    .find((locale) => locale.startsWith("zh") || locale.startsWith("ja") || locale.startsWith("en"));
 
   if (match?.startsWith("zh")) return "zh";
   if (match?.startsWith("ja")) return "ja";
-  if (match?.startsWith("th")) return "th";
+  // if (match?.startsWith("th")) return "th";
   return "en";
 }
 
@@ -1162,7 +1165,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<SupportedLanguage>(() => {
     const saved = localStorage.getItem(STORAGE_KEY) as SupportedLanguage | null;
     // Ignore unsupported persisted values so older storage cannot break resources lookup.
-    if (saved === "en" || saved === "zh" || saved === "ja" || saved === "th") return saved;
+    if (saved === "en" || saved === "zh" || saved === "ja") return saved;
     return resolveSystemLanguage();
   });
 
