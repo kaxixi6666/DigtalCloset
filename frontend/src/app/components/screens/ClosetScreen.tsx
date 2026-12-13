@@ -1,41 +1,14 @@
-import { getPreferredCurrency } from "../../currency";
+import { convertCurrency, formatCurrency, getPreferredCurrency, type CurrencyCode } from "../../currency";
 import { ProtectedImage } from "../items/ProtectedImage";
 import { useEffect, useMemo, useState } from "react";
-import { Plus, ChevronDown } from "lucide-react";
+import { Plus, ChevronDown, Shirt } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import type { ClosetItem, Outfit } from "../../types";
 import { useI18n } from "../../i18n";
 
-const currencyOptions = ["JPY", "RMB", "USD", "EUR", "THB"] as const;
-type CurrencyCode = (typeof currencyOptions)[number];
-
-const usdExchangeRate = {
-  JPY: 110,
-  RMB: 7.1,
-  USD: 1,
-  EUR: 0.92,
-  THB: 36,
-} satisfies Record<CurrencyCode, number>;
-
-const currencyPrefix = {
-  JPY: "¥",
-  RMB: "CN¥",
-  USD: "$",
-  EUR: "€",
-  THB: "฿",
-} satisfies Record<CurrencyCode, string>;
-
-const formatCurrency = (currency: CurrencyCode, value: number) => {
-  return `${currencyPrefix[currency]}${Math.round(value).toLocaleString()}`;
-};
-
-const convertCurrency = (value: number, from: string, to: CurrencyCode) => {
-  const sourceCurrency = currencyOptions.includes(from as CurrencyCode) ? (from as CurrencyCode) : "USD";
-  const usdValue = value / usdExchangeRate[sourceCurrency];
-  return usdValue * usdExchangeRate[to];
-};
+const displayCurrencies = ["JPY", "USD", "RMB"] as const;
 
 const getItemTags = (item: ClosetItem) => {
   // Multi-season items are stored as slash-delimited labels.
@@ -73,7 +46,7 @@ export function ClosetScreen() {
   const { language, t } = useI18n();
   const { items, outfits, deleteItem, deleteOutfit, isLoading } = useAppData();
   const [selectedFilter, setSelectedFilter] = useState("All");
-  const [selectedCurrency, setSelectedCurrency] = useState<(typeof currencyOptions)[number]>(() =>
+  const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(() =>
     getPreferredCurrency(language),
   );
   const [outfitPendingDelete, setOutfitPendingDelete] = useState<(Outfit & { previewItems: ClosetItem[] }) | null>(null);
@@ -110,7 +83,10 @@ export function ClosetScreen() {
     });
   }, [items, selectedFilter]);
 
-  const totalValue = items.reduce((sum, item) => sum + convertCurrency(item.price, item.currency, selectedCurrency), 0);
+  const totalValue = useMemo(
+    () => items.reduce((sum, item) => sum + convertCurrency(item.price, item.currency, selectedCurrency), 0),
+    [items, selectedCurrency],
+  );
   const outfitCards = useMemo(
     () =>
       outfits
@@ -132,21 +108,32 @@ export function ClosetScreen() {
       <section className="rounded-[24px] bg-white p-5 shadow-[0_12px_30px_rgba(43,37,28,0.08)]">
         <div className="mb-3 flex items-center justify-between text-sm text-stone-500">
           <span>{t("totalValue")}</span>
-          <button
-            type="button"
-            onClick={() =>
-              setSelectedCurrency((current) => {
-                const index = currencyOptions.indexOf(current);
-                return currencyOptions[(index + 1) % currencyOptions.length];
-              })
-            }
-            className="inline-flex items-center gap-1 rounded-full bg-[#f4efe7] px-3 py-1.5 text-xs font-medium text-stone-700"
-          >
-            {selectedCurrency}
-            <ChevronDown className="h-4 w-4" />
-          </button>
+          <div className="relative">
+            <select
+              aria-label={t("currency")}
+              value={selectedCurrency}
+              onChange={(event) => setSelectedCurrency(event.target.value as CurrencyCode)}
+              className="h-10 appearance-none rounded-full bg-[#f4efe7] pl-4 pr-9 text-sm font-medium text-stone-800"
+            >
+              {displayCurrencies.map((code) => (
+                <option key={code} value={code}>{code === "RMB" ? "CNY" : code}</option>
+              ))}
+            </select>
+            <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-3 h-4 w-4" />
+          </div>
         </div>
-        <div className="text-4xl font-bold tracking-[-0.04em] text-stone-900">{formatCurrency(selectedCurrency, totalValue)}</div>
+        <div className="text-[clamp(1.6rem,8vw,2.25rem)] font-bold leading-tight tracking-[-0.04em] text-stone-900 [overflow-wrap:anywhere]">
+          {formatCurrency(selectedCurrency, totalValue)}
+        </div>
+        <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3">
+          <span className="inline-flex items-center gap-2 text-sm text-stone-600">
+            <span className="rounded-full bg-[#e7f1eb] p-2 text-[#40634e]">
+              <Shirt aria-hidden="true" className="h-4 w-4" />
+            </span>
+            {t("totalItems")}
+          </span>
+          <span className="text-xl font-semibold tabular-nums text-stone-900">{items.length.toLocaleString()}</span>
+        </div>
       </section>
 
       <div className="mt-4 flex flex-wrap gap-2">
