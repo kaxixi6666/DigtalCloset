@@ -9,18 +9,44 @@ from hashlib import sha256
 from hmac import compare_digest
 import re
 from secrets import randbelow, token_urlsafe
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
-from js import Uint8Array
-from workers import asgi
+from js import Response as JSResponse, Uint8Array
+from workers import WorkerEntrypoint, asgi
 
 from security import hash_password, js_object, verify_password
 
 app = FastAPI(title="DigitalCloset Cloudflare staging")
-Default = asgi.entrypoint(app)
+
+
+class Default(WorkerEntrypoint):
+    async def fetch(self, request):
+        url = urlsplit(request.url)
+        api = url.path == "/api" or url.path.startswith("/api/")
+        # Only local Wrangler may serve plain HTTP. Never trust forwarding headers.
+        if url.scheme != "https" and url.hostname not in {"127.0.0.1", "localhost", "::1"}:
+            if (api or request.method not in {"GET", "HEAD"}
+                    or request.headers.get("authorization") or request.headers.get("cookie")):
+                return JSResponse.new(None, status=403, headers=js_object({"Cache-Control": "no-store"}))
+            return JSResponse.redirect(url._replace(scheme="https").geturl(), 308)
+
+        system_route = url.path in {"/healthz", "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
+        if api or system_route or not hasattr(self.env, "ASSETS"):
+            response = await asgi.fetch(app, request, self.env, self.ctx)
+        else:
+            asset = await self.env.ASSETS.fetch(request.js_object)
+            response = asset.js_object
+        if url.scheme == "https":
+            # Asset responses have immutable headers. Forward the body as a stream.
+            response = JSResponse.new(response.body, response)
+            response.headers.set("Strict-Transport-Security", "max-age=31536000")
+        return response
+
+
 DEFAULT_ITEM_IMAGE = "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080"
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
 MAX_USER_IMAGE_BYTES = 100 * 1024 * 1024

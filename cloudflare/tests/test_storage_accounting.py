@@ -76,8 +76,10 @@ class FakeBucket:
 def load_worker():
     js = types.ModuleType("js")
     js.Uint8Array = types.SimpleNamespace(new=bytes)
+    js.Response = None
     workers = types.ModuleType("workers")
-    workers.asgi = types.SimpleNamespace(entrypoint=lambda app: None)
+    workers.WorkerEntrypoint = object
+    workers.asgi = types.SimpleNamespace()
     security = types.ModuleType("security")
     security.js_object = lambda value: value
     security.hash_password = security.verify_password = None
