@@ -2,6 +2,10 @@
 
 [GitHub Issues](https://github.com/kaxixi6666/DigtalCloset/issues) 管理缺陷状态和优先级。本页记录版本边界、验证依据和待办，不替代 Issue 台账。
 
+## 2026-12-14 · 桌面抽屉回归测试
+
+[Issue #10](https://github.com/kaxixi6666/DigtalCloset/issues/10) 记录 CI 的 Escape 关闭超时。Playwright 先检查关闭按钮获得焦点并等待打开动画完成，再发送 Escape。保留原有断言。桌面用例本地重复 8 次和完整 12 项浏览器测试均通过，待 CI 复验。
+
 ## 2026-12-14 · AI Stylist 本地实现
 
 新增[免费套餐检查](cloudflare-migration.md#ai-stylist)、D1 次数预占、双端入口和推荐保存。合成样本已验证模型 API 和解析器。本地 43 项 Worker、89 项 Vitest、12 项 Playwright 测试通过。Android 调试包签名已验证。待测试站部署后确认 CI 的套餐读取权限、实际 AI 绑定及真机交互。

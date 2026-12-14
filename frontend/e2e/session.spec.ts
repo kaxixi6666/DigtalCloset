@@ -182,6 +182,9 @@ test("closet layout adapts without losing filters, scroll position or native-sty
     await add.click();
     const drawer = page.getByRole("dialog", { name: "Add Item" });
     await expect(drawer).toBeVisible();
+    // Visibility can precede Radix focus transfer and keyboard layer registration.
+    await expect(drawer.getByRole("button", { name: "Cancel", exact: true }).first()).toBeFocused();
+    await drawer.evaluate(panel => Promise.all(panel.getAnimations().map(animation => animation.finished)).then(() => undefined));
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);
     await expect(grid.locator("img")).toHaveCount(35);
