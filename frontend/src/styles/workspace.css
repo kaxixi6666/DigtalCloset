@@ -30,9 +30,6 @@
 
   .web-layout .market-sort { display: flex; flex-wrap: wrap; }
   .web-layout .market-photo { aspect-ratio: 1; }
-  .web-layout .favorites-grid { display: block; column-count: var(--columns); }
-  .web-layout .favorites-grid > div { break-inside: avoid; margin-bottom: 20px; }
-  .web-layout .favorites-grid > div:nth-child(3n + 2) img { aspect-ratio: 1.15; }
 
   .web-layout .outfit-preview { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .web-layout main .compact-page,

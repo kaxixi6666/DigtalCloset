@@ -2,7 +2,7 @@
 
 ## 网页布局与 Android
 
-[AppShell](../frontend/src/app/components/Root.tsx) 仅对非原生浏览器启用 [响应式样式](../frontend/src/styles/workspace.css)。以下列数适用于衣柜、商城和收藏。收藏按列排布，穿搭选择区在桌面显示 3–4 列。
+[AppShell](../frontend/src/app/components/Root.tsx) 仅对非原生浏览器启用 [响应式样式](../frontend/src/styles/workspace.css)。以下列数适用于衣柜、商城和收藏。收藏按行排列，图片框统一使用 0.88 宽高比，等比裁切并对齐同排价格，穿搭选择区在桌面显示 3–4 列。
 
 |视口宽度（CSS 像素）|列数|主导航|
 |---|---|---|

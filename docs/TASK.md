@@ -2,6 +2,10 @@
 
 [GitHub Issues](https://github.com/kaxixi6666/DigtalCloset/issues) 管理缺陷状态和优先级。本页记录版本边界、验证依据和待办，不替代 Issue 台账。
 
+## 2026-12-14 · 收藏卡片对齐
+
+[Issue #9](https://github.com/kaxixi6666/DigtalCloset/issues/9) 移除收藏页每组三张中第二张图片的特殊比例，复用响应式网格。Playwright 检查 2–6 列下的图片高度及同排价格位置。
+
 ## 2026-12-14 · 响应式网页布局
 
 [Issue #8](https://github.com/kaxixi6666/DigtalCloset/issues/8) 的本地实现覆盖[网页分栏和桌面抽屉](frontend.md)。在 390、768、1024、1280、1536 像素视口验证衣柜 2–6 列布局。模拟数据验证了桌面关闭抽屉后保留筛选和滚动位置，手机仍使用独立添加页。Android 调试包已构建，尚需真机回归与测试站复验。

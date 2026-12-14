@@ -181,12 +181,31 @@ test("closet layout adapts without losing filters, scroll position or native-sty
   await expect(detail).toBeVisible();
   expect(await detail.evaluate(el => getComputedStyle(el).display)).toBe(isMobile ? "block" : "grid");
   expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-  if (!isMobile) {
-    for (const name of ["Shop", "Favorites"]) {
-      await nav.getByRole("link", { name, exact: true }).click();
-      await expect(grid.locator("img")).toHaveCount(36);
-      if (name === "Shop") expect(await columns()).toBe(5);
-      else await expect(grid).toHaveCSS("column-count", "5");
+  if (isMobile) {
+    await page.goBack();
+    await expect(grid.locator("img")).toHaveCount(36);
+  } else {
+    await nav.getByRole("link", { name: "Shop", exact: true }).click();
+    await expect(page).toHaveURL(/\/marketplace$/);
+    await expect(grid.locator("img")).toHaveCount(36);
+    expect(await columns()).toBe(5);
+  }
+
+  await nav.getByRole("link", { name: "Favorites", exact: true }).click();
+  await expect(page).toHaveURL(/\/favorites$/);
+  await expect(grid.locator("img")).toHaveCount(36);
+  const sizes = isMobile ? [[390, 2]] : [[768, 3], [1024, 4], [1280, 5], [1536, 6]];
+  for (const [width, count] of sizes) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(columns).toBe(count);
+    const cards = await grid.locator("img").evaluateAll(images => images.map(image => ({
+      height: image.getBoundingClientRect().height,
+      priceTop: image.nextElementSibling!.getBoundingClientRect().top,
+    })));
+    // Fractional column widths can differ by a subpixel.
+    for (const [index, card] of cards.entries()) {
+      expect(Math.abs(card.height - cards[0].height)).toBeLessThan(1);
+      expect(Math.abs(card.priceTop - cards[index - index % count].priceTop)).toBeLessThan(1);
     }
   }
 });
