@@ -136,7 +136,7 @@ export function ProfileEditScreen() {
   }
 
   return (
-    <div className="min-h-full bg-[#f7f4ef] px-4 pb-10 pt-5">
+    <div className="compact-page min-h-full bg-[#f7f4ef] px-4 pb-10 pt-5">
       <div className="mb-5 flex items-center gap-3">
         <button
           type="button"

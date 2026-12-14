@@ -105,7 +105,7 @@ export function MarketplaceScreen() {
         ))}
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-2">
+      <div className="market-sort mt-4 grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => setPriceSort((current) => (current === "Default" ? "LowToHigh" : current === "LowToHigh" ? "HighToLow" : "Default"))}
@@ -124,7 +124,7 @@ export function MarketplaceScreen() {
         </button>
       </div>
 
-      <div className="mt-5 space-y-3">
+      <div className="catalog-grid mt-5 space-y-3">
         {filteredItems.map((item) => {
           const favorite = item.isFavorite;
 
@@ -142,7 +142,7 @@ export function MarketplaceScreen() {
               }}
               className="w-full overflow-hidden rounded-[24px] bg-white text-left shadow-[0_14px_30px_rgba(43,37,28,0.06)]"
             >
-              <div className="relative aspect-[1.42] w-full bg-[#e8e2d8]">
+              <div className="market-photo relative aspect-[1.42] w-full bg-[#e8e2d8]">
                 <ProtectedImage loading="lazy" decoding="async" src={item.image} alt={item.name} className="h-full w-full object-cover" />
                 <button
                   type="button"
@@ -156,7 +156,7 @@ export function MarketplaceScreen() {
                 </button>
               </div>
               <div className="grid gap-3 p-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-1">
                   <div className="text-lg font-semibold text-stone-900">{formatPriceByLanguage(item.price, item.currency, language)}</div>
                   <span className="rounded-full bg-[#f6f2eb] px-3 py-1 text-xs font-medium text-stone-600">
                     {item.condition === "Excellent" ? t("excellent") : item.condition === "Good" ? t("good") : item.condition}

@@ -1,13 +1,15 @@
 import { convertCurrency, formatCurrency, getPreferredCurrency, type CurrencyCode } from "../../currency";
 import { ProtectedImage } from "../items/ProtectedImage";
-import { useEffect, useMemo, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Plus, ChevronDown, Flower2, Sun, Leaf, Snowflake } from "lucide-react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import type { ClosetItem, Outfit } from "../../types";
 import { useI18n } from "../../i18n";
 
+const AddItemDrawer = lazy(() => import("./AddItemDrawer"));
 const displayCurrencies = ["JPY", "USD", "RMB"] as const;
 
 const seasons = [
@@ -52,6 +54,8 @@ const getLocalizedSeasonLabel = (season: string, t: ReturnType<typeof useI18n>["
 /** Renders the closet dashboard with item filters, outfit previews, and value totals. */
 export function ClosetScreen() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const drawerOpen = location.state?.addItemDrawer === true && !Capacitor.isNativePlatform();
   const { language, t } = useI18n();
   const { items, outfits, deleteItem, deleteOutfit, isLoading } = useAppData();
   const [selectedFilter, setSelectedFilter] = useState("All");
@@ -117,11 +121,18 @@ export function ClosetScreen() {
 
   return (
     <div className="min-h-full bg-[#f7f4ef] px-4 pb-28 pt-6">
-      <div className="mb-4">
+      <div className="closet-heading mb-4 flex items-center justify-between">
         <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-stone-900">{t("closetTitle")}</h1>
+        <button
+          type="button"
+          className="desktop-add hidden items-center gap-2 rounded-full bg-[#315744] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#234532]"
+          onClick={() => navigate(location.pathname + location.search, { state: { addItemDrawer: true } })}
+        >
+          <Plus className="h-5 w-5" aria-hidden="true" />{t("addItemTitle")}
+        </button>
       </div>
 
-      <section className="rounded-[24px] bg-white px-5 pb-4 pt-5 shadow-[0_12px_30px_rgba(43,37,28,0.08)]">
+      <section className="closet-summary rounded-[24px] bg-white px-5 pb-4 pt-5 shadow-[0_12px_30px_rgba(43,37,28,0.08)]">
         <div className="mb-3 flex items-center justify-between text-sm text-stone-500">
           <span>{t("totalValue")}</span>
           <div className="relative">
@@ -195,7 +206,7 @@ export function ClosetScreen() {
         ))}
       </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-3">
+      <div className="catalog-grid mt-5 grid grid-cols-2 gap-3">
         {showingSets
           ? outfitCards.map((outfit) => {
               const previewItems = outfit.previewItems ?? [];
@@ -267,10 +278,17 @@ export function ClosetScreen() {
       <button
         type="button"
         onClick={() => navigate("/add-item")}
-        className="fixed bottom-20 right-6 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-[#a9c8b5] text-stone-900 shadow-[0_16px_28px_rgba(89,125,104,0.32)]"
+        aria-label={t("addItemTitle")}
+        className="mobile-add fixed bottom-20 right-6 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-[#a9c8b5] text-stone-900 shadow-[0_16px_28px_rgba(89,125,104,0.32)]"
       >
         <Plus className="h-6 w-6" />
       </button>
+
+      {drawerOpen && (
+        <Suspense fallback={<div role="status" className="fixed inset-0 z-40 grid place-items-center bg-white/80">{t("loading")}</div>}>
+          <AddItemDrawer onClose={() => navigate(-1)} />
+        </Suspense>
+      )}
 
       {outfitPendingDelete && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/35 px-4 pb-6 pt-12">

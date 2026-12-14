@@ -108,7 +108,7 @@ export function ProfileScreen() {
   }
 
   return (
-    <div className="min-h-full bg-[#f7f4ef] px-4 pb-10 pt-6">
+    <div className="profile-layout min-h-full bg-[#f7f4ef] px-4 pb-10 pt-6">
       <div className="rounded-[26px] bg-white p-6 shadow-[0_14px_36px_rgba(43,37,28,0.06)]">
         <div className="flex flex-col items-center">
           <button

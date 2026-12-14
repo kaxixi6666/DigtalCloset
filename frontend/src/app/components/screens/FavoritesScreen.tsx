@@ -20,7 +20,7 @@ export function FavoritesScreen() {
           </div>
         </div>
       ) : (
-        <div className="mt-5 grid grid-cols-2 gap-3">
+        <div className="catalog-grid favorites-grid mt-5 grid grid-cols-2 gap-3">
           {favoriteItems.map((item) => (
             <div key={item.id} className="overflow-hidden rounded-[22px] bg-white shadow-[0_12px_28px_rgba(43,37,28,0.06)]">
               <ProtectedImage loading="lazy" decoding="async" src={item.image} alt={item.name} className="aspect-[0.88] w-full object-cover" />

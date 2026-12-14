@@ -173,7 +173,7 @@ export function ItemFormFields({
 
   return (
     <>
-      <div className="grid gap-5">
+      <div className="item-fields grid gap-5">
         <label className="block text-sm font-medium text-stone-700">{t("image")}</label>
         <div className="-mt-2 overflow-hidden rounded-[20px] border border-dashed border-stone-300 bg-[#f7f4ef] p-4">
           <input
@@ -193,7 +193,7 @@ export function ItemFormFields({
             className="hidden"
             onChange={handleBatchImageChange}
           />
-          <div className="flex min-h-[190px] flex-col items-center justify-center">
+          <div className="image-preview flex min-h-[190px] flex-col items-center justify-center">
             {value.previewImage ? (
               <img src={value.previewImage} alt="Preview" className="h-[190px] w-full rounded-2xl object-cover" />
             ) : (

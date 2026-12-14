@@ -114,3 +114,79 @@ for (const [language, label, currency] of [
     }
   });
 }
+
+test("closet layout adapts without losing filters, scroll position or native-style mobile navigation", async ({ page, baseURL, isMobile }) => {
+  const email = "layout@example.invalid";
+  await page.addInitScript(({ email, token }) => {
+    localStorage.setItem("closet-plus-language", "en");
+    localStorage.setItem("closet-plus-auth-token", token);
+    localStorage.setItem("closet-plus-auth-email", email);
+  }, { email, token: randomUUID() });
+  const items = Array.from({ length: 36 }, (_, i) => ({
+    id: String(i + 1), name: `Shirt ${i + 1}`, category: "Tops", season: i ? "Spring" : "Winter",
+    price: 10, currency: "USD", color: "Blue", purchaseDate: "2026-01-01", wearCount: 0, image: "",
+    condition: "Good", isFavorite: true, distance: "2 km",
+  }));
+  await page.route(baseURL + "/api/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/data/summary") return route.fulfill({ json: {
+      profile: { id: 1, email, username: "Demo", totalItems: items.length, favorites: 0, listings: 0 },
+      settings: { language: "en" }, items: [], outfits: [], messages: [], marketplaceItems: [],
+    } });
+    if (path === "/api/data/outfits") return route.fulfill({ json: [] });
+    if (path === "/api/data/closet" || path === "/api/data/marketplace") {
+      return route.fulfill({ json: { items, hasMore: false } });
+    }
+    return route.abort();
+  });
+
+  await page.goto("/closet");
+  const main = page.getByRole("main");
+  const nav = page.getByRole("navigation");
+  const add = page.getByRole("button", { name: "Add Item", exact: true });
+  const grid = main.locator(".catalog-grid");
+  await expect(grid.locator("img")).toHaveCount(36);
+  const columns = () => grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+  if (isMobile) {
+    expect(await columns()).toBe(2);
+    await expect(nav.getByRole("link")).toHaveCount(5);
+    await add.click();
+    await expect(page).toHaveURL(/\/add-item$/);
+    await expect(nav).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Add Item" })).toBeVisible();
+    await page.goBack();
+  } else {
+    for (const [width, count] of [[768, 3], [1024, 4], [1536, 6], [1280, 5]]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(columns).toBe(count);
+      await expect(nav.getByRole("link")).toHaveCount(width >= 1024 ? 7 : 5);
+      expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await page.getByRole("button", { name: "Spring", exact: true }).click();
+    await main.evaluate(el => { el.scrollTop = 460; });
+    await add.click();
+    const drawer = page.getByRole("dialog", { name: "Add Item" });
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect(grid.locator("img")).toHaveCount(35);
+    expect(await main.evaluate(el => el.scrollTop)).toBe(460);
+    await add.click();
+    await expect(drawer).toBeVisible();
+    await page.goBack();
+    await expect(drawer).toHaveCount(0);
+  }
+  await grid.locator("img").first().click();
+  const detail = page.locator(".detail-layout");
+  await expect(detail).toBeVisible();
+  expect(await detail.evaluate(el => getComputedStyle(el).display)).toBe(isMobile ? "block" : "grid");
+  expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  if (!isMobile) {
+    for (const name of ["Shop", "Favorites"]) {
+      await nav.getByRole("link", { name, exact: true }).click();
+      await expect(grid.locator("img")).toHaveCount(36);
+      if (name === "Shop") expect(await columns()).toBe(5);
+      else await expect(grid).toHaveCSS("column-count", "5");
+    }
+  }
+});

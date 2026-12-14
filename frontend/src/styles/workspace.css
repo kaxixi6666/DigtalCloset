@@ -1,0 +1,184 @@
+/* Only browser routes opt in. Native Capacitor keeps the phone shell at any width. */
+.web-layout.standalone .app-nav { display: none; }
+.web-layout { background: #f7f4ef; }
+
+@media (min-width: 768px) {
+  .web-layout {
+    --columns: 3;
+    max-width: none;
+  }
+
+  .web-layout main > div {
+    max-width: 1640px;
+    margin-inline: auto;
+    padding-inline: clamp(24px, 3vw, 56px);
+  }
+
+  .web-layout .catalog-grid,
+  .web-layout .outfit-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    gap: 20px;
+  }
+  .web-layout .catalog-grid > *,
+  .web-layout .outfit-grid > * {
+    min-width: 0;
+    margin-block: 0;
+    overflow-wrap: anywhere;
+    box-shadow: 0 4px 16px #382d1b0a;
+  }
+
+  .web-layout .market-sort { display: flex; flex-wrap: wrap; }
+  .web-layout .market-photo { aspect-ratio: 1; }
+  .web-layout .favorites-grid { display: block; column-count: var(--columns); }
+  .web-layout .favorites-grid > div { break-inside: avoid; margin-bottom: 20px; }
+  .web-layout .favorites-grid > div:nth-child(3n + 2) img { aspect-ratio: 1.15; }
+
+  .web-layout .outfit-preview { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .web-layout main .compact-page,
+  .web-layout main .chat-layout { max-width: 840px; }
+  .web-layout .chat-layout { height: 100%; }
+  .web-layout .chat-layout textarea { min-width: 0; }
+  .web-layout .mobile-add { bottom: 108px; }
+
+  .web-layout .closet-summary {
+    display: grid;
+    grid-template-columns: minmax(210px, 30%) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 24px;
+    padding: 20px 24px;
+    box-shadow: 0 6px 24px #382d1b09;
+  }
+  .web-layout .closet-summary > :first-child { margin-bottom: 0; }
+  .web-layout .closet-summary > :last-child {
+    grid-area: 1 / 2 / 3 / 3;
+    margin: 0;
+    padding: 0 0 0 16px;
+    border-top: none;
+    border-left: 1px solid #eeeae4;
+  }
+  .web-layout .closet-summary .tabular-nums { margin: 0; }
+  .web-layout .closet-summary button { height: 72px; gap: 6px; border: none; }
+  .web-layout .closet-summary button > :last-child { font-size: 22px; }
+  .web-layout .closet-summary button:first-child > :last-child { font-size: 28px; }
+}
+
+@media (min-width: 1024px) {
+  .web-layout { --columns: 4; flex-direction: row; }
+  .web-layout main { min-width: 0; }
+  .web-layout main > div { padding-block: 32px 56px; }
+  .web-layout .app-nav,
+  .web-layout.standalone .app-nav {
+    display: flex;
+    order: -1;
+    flex-direction: column;
+    width: clamp(204px, 16vw, 252px);
+    padding: 32px 16px 24px;
+    border: none;
+    border-right: 1px solid #eeeae4;
+    overflow-y: auto;
+    box-shadow: none;
+  }
+  .web-layout .nav-brand {
+    display: flex;
+    padding-left: 10px;
+    font-size: 28px;
+    letter-spacing: -.055em;
+    font-weight: 750;
+    margin-bottom: 38px;
+  }
+  .web-layout .nav-links {
+    width: 100%;
+    flex: 1;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .web-layout .nav-links a {
+    display: flex;
+    flex: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 15px 14px;
+    color: #635f59;
+  }
+  .web-layout .nav-links a[data-settings] { margin-top: auto; }
+  .web-layout .nav-links a:hover { background: #f7f6f2; }
+  .web-layout .nav-links a[aria-current] { color: #294e3b; background: #deede4; }
+  .web-layout .nav-links svg { width: 20px; height: 20px; margin: 0; flex: none; }
+  .web-layout .nav-links span { font-size: 14px; min-height: 0; text-align: left; }
+  .web-layout .closet-heading {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    margin: -16px 0 8px;
+    padding-block: 16px;
+    background: #f7f4eff5;
+  }
+  .web-layout .desktop-add { display: flex; }
+  .web-layout .mobile-add { display: none; }
+  .web-layout .closet-summary button > :first-child { font-size: 14px; }
+  .web-layout .closet-summary button svg { width: 18px; height: 18px; }
+
+  .web-layout .outfit-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .web-layout .outfit-grid img { width: 38%; object-fit: cover; }
+  .web-layout main .profile-layout {
+    display: grid;
+    grid-template-columns: minmax(310px, 2fr) minmax(0, 3fr);
+    align-content: start;
+    align-items: start;
+    column-gap: 24px;
+    max-width: 1200px;
+  }
+  .web-layout .profile-layout > :first-child { grid-row: 1 / 4; overflow-wrap: anywhere; }
+  .web-layout .profile-layout > :nth-child(2) { margin-top: 0; }
+
+  .web-layout .detail-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(420px, 1.1fr);
+    align-items: start;
+    gap: 20px 28px;
+    max-width: 1240px;
+    margin-inline: auto;
+  }
+  .web-layout .detail-layout > * { margin-block: 0; min-width: 0; grid-column: 2; }
+  .web-layout .detail-layout > :first-child {
+    grid-column: 1;
+    grid-row: 1 / span 6;
+    position: sticky;
+    top: 92px;
+  }
+  .web-layout .detail-layout > :first-child > :first-child { max-height: 68vh; }
+  .web-layout .detail-layout > :first-child img { object-fit: contain; }
+  .web-layout .detail-layout .image-preview { display: none; }
+  .web-layout .detail-layout .image-preview + div { margin-top: 0; }
+  .web-layout .add-page { max-width: 1200px; }
+  .web-layout .add-page .item-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 1fr);
+    align-content: start;
+    column-gap: 32px;
+  }
+  .web-layout .add-page .item-fields > * { grid-column: 2; min-width: 0; }
+  .web-layout .add-page .item-fields > :first-child { grid-area: 1 / 1; align-self: end; }
+  .web-layout .add-page .item-fields > :nth-child(2) { grid-area: 2 / 1 / span 6; }
+  .web-layout .add-page .item-fields img { height: 340px; object-fit: contain; }
+  .web-layout .add-page > :last-child { grid-template-columns: 1fr 1fr; }
+  .web-layout :is(button, [role="button"]):not(:disabled) { cursor: pointer; }
+}
+
+@media (min-width: 1280px) {
+  .web-layout { --columns: 5; }
+  .web-layout .outfit-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1536px) {
+  .web-layout { --columns: 6; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .web-layout .catalog-grid > :is(button, [role="button"]) { transition: transform .18s, box-shadow .18s; }
+  .web-layout .catalog-grid > :is(button, [role="button"]):hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 25px #382d1b14;
+  }
+}

@@ -23,6 +23,8 @@
 - [Image compression](../frontend/src/app/components/items/item-image.ts) and [authenticated rendering](../frontend/src/app/components/items/ProtectedImage.tsx)
 
 ### Layout
+- [Browser breakpoints and layout rules](../frontend/src/styles/workspace.css)
+- [Desktop add-item drawer](../frontend/src/app/components/screens/AddItemDrawer.tsx) reuses the standalone form.
 - `frontend/src/app/components/Root.tsx`
 - `frontend/src/app/components/BottomNav.tsx`
 

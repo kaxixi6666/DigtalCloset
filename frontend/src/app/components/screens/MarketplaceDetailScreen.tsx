@@ -92,7 +92,7 @@ function Listing({ listingId }: { listingId: string }) {
         <span className="text-base font-semibold text-stone-900">{t("marketplaceDetailTitle")}</span>
       </div>
 
-      <div className="space-y-5 px-4">
+      <div className="detail-layout space-y-5 px-4">
         <div className="overflow-hidden rounded-[28px] bg-white shadow-[0_14px_36px_rgba(43,37,28,0.08)]">
           <div className="aspect-[0.9] w-full bg-[#ebe3d8]">
             <ProtectedImage thumbnail={false} src={listing.image} alt={listing.name} className="h-full w-full object-cover" />

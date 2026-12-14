@@ -9,7 +9,7 @@ export function ChatScreen() {
   const [input, setInput] = useState("");
 
   return (
-    <div className="flex min-h-full flex-col bg-[#f7f4ef] px-4 pb-6 pt-6">
+    <div className="chat-layout flex min-h-full flex-col bg-[#f7f4ef] px-4 pb-6 pt-6">
       <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-stone-900">{t("chatTitle")}</h1>
 
       <div className="mt-4 flex-1 space-y-3 overflow-y-auto pb-4">

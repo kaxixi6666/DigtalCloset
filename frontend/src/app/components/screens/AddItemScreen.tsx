@@ -9,7 +9,7 @@ import { fileToCompressedDataUrl } from "../items/item-image";
 import { useI18n } from "../../i18n";
 
 /** Renders the add-item flow for single image upload and batch library upload. */
-export function AddItemScreen() {
+export function AddItemScreen({ onClose }: { onClose?: () => void }) {
   const navigate = useNavigate();
   const { language, t } = useI18n();
   const { createItem } = useAppData();
@@ -20,8 +20,7 @@ export function AddItemScreen() {
     selectedColor: "Other",
     purchaseDate: "",
     price: "",
-    currency:
-    getPreferredCurrency(language),
+    currency: getPreferredCurrency(language),
     previewImage: null,
   }));
   const [isSaving, setIsSaving] = useState(false);
@@ -33,6 +32,11 @@ export function AddItemScreen() {
       currency: getPreferredCurrency(language),
     }));
   }, [language]);
+
+  const finish = () => {
+    if (onClose) onClose();
+    else navigate("/closet", { replace: true });
+  };
 
   const parsedPrice = Number(formState.price || 0);
   const canSaveSingle = Boolean(formState.previewImage) && Number.isFinite(parsedPrice) && parsedPrice >= 0;
@@ -62,7 +66,7 @@ export function AddItemScreen() {
       }
 
       toast.success(t("batchUploadSuccess", { count: createdCount }));
-      navigate("/closet", { replace: true });
+      finish();
     } catch (error) {
       console.error("Failed to batch save items", error);
       if (createdCount > 0) toast.success(t("batchUploadSuccess", { count: createdCount }));
@@ -74,8 +78,8 @@ export function AddItemScreen() {
   }
 
   return (
-    <div className="min-h-full bg-[#f7f4ef] px-4 pb-10 pt-5">
-      <div className="mb-5 flex items-center gap-3">
+    <div className="add-page min-h-full bg-[#f7f4ef] px-4 pb-10 pt-5">
+      {!onClose && <div className="mb-5 flex items-center gap-3">
         <button
           type="button"
           onClick={() => navigate(-1)}
@@ -84,7 +88,7 @@ export function AddItemScreen() {
           <ArrowLeft className="h-5 w-5" />
         </button>
         <h1 className="text-2xl font-semibold tracking-[-0.03em] text-stone-900">{t("addItemTitle")}</h1>
-      </div>
+      </div>}
 
       {batchProgress && <p role="status" className="mb-4 text-sm text-stone-600">{t("saving")} {batchProgress.completed}/{batchProgress.total}</p>}
 
@@ -116,7 +120,7 @@ export function AddItemScreen() {
                 image: formState.previewImage,
               });
               toast.success(t("itemSaveSuccess"));
-              navigate("/closet", { replace: true });
+              finish();
             } catch (error) {
               console.error("Failed to save item", error);
               toast.error(t("itemSaveError"));
@@ -128,7 +132,7 @@ export function AddItemScreen() {
         >
           {isSaving ? `${t("saving")}${batchProgress ? ` ${batchProgress.completed}/${batchProgress.total}` : ""}` : t("save")}
         </button>
-        <button type="button" onClick={() => navigate(-1)} className="rounded-[18px] border border-stone-200 bg-white px-4 py-4 text-sm font-semibold text-stone-900">
+        <button type="button" onClick={onClose ?? (() => navigate(-1))} className="rounded-[18px] border border-stone-200 bg-white px-4 py-4 text-sm font-semibold text-stone-900">
           {t("cancel")}
         </button>
       </div>

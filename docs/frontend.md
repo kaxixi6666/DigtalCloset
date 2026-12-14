@@ -1,5 +1,22 @@
 # Frontend Notes
 
+## 网页布局与 Android
+
+[AppShell](../frontend/src/app/components/Root.tsx) 仅对非原生浏览器启用 [响应式样式](../frontend/src/styles/workspace.css)。以下列数适用于衣柜、商城和收藏。收藏按列排布，穿搭选择区在桌面显示 3–4 列。
+
+|视口宽度（CSS 像素）|列数|主导航|
+|---|---|---|
+|小于 768|2|底部|
+|768–1023|3|底部|
+|1024–1279|4|左侧|
+|1280–1535|5|左侧|
+|1536 及以上|6|左侧|
+
+- 桌面从衣柜打开[添加抽屉](../frontend/src/app/components/screens/AddItemDrawer.tsx)时使用路由历史状态。Esc、关闭按钮或浏览器后退可返回原筛选和滚动位置。直接访问 `/add-item` 仍显示独立页面。
+- 桌面衣物和商品详情采用图文双栏，个人中心分栏，聊天沿用单会话。登录和注册保留居中表单。
+- Capacitor 原生端始终使用移动布局。手机和原生端通过独立页面添加衣物，详情和添加页不显示底部导航。
+- 回归检查见 [Playwright](../frontend/e2e/session.spec.ts) 和 [原生布局分支测试](../frontend/src/app/components/Root.test.tsx)。设备模拟和构建不能替代 Android 真机验证。
+
 ## 衣柜与语言
 
 [衣柜页面](../frontend/src/app/components/screens/ClosetScreen.tsx) 使用整个衣柜的衣物计算总额和件数。筛选只影响列表，穿搭组合不额外计数。季节字段使用斜杠分隔，秋季兼容 Autumn 和 Fall。
