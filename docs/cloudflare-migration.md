@@ -18,6 +18,12 @@ The Worker uses FastAPI 0.163.2 and Starlette 1.10.0. An initial FastAPI 0.115.0
 
 `cloudflare/migrations/0001_initial.sql` creates the ten application tables, `auth_sessions`, `auth_login_limits`, `image_upload_events`, and `storage_global` with SQLite types, foreign keys, unique constraints and indexes. Image caps are 100 MiB per user and 8 GiB across accounts, with at most 20 image uploads per user in a rolling day; `/api/storage/me` reports usage. Usage is derived from item, avatar and `pending_images` rows (`0002_pending_images.sql`), so the older counter columns are unused. `pending_images` lists R2 objects that are in flight or awaiting removal; rows older than 10 minutes are swept on the next upload or usage request, which also refunds an unfinished upload. Concurrent replacements return 409. Only objects written by this Worker are counted, not other buckets, R2 operations or billing. It is designed for an empty database only. No startup seeding or hidden migration runs in the Worker.
 
+## AI Stylist
+
+Apply `0003_stylist.sql` before deploying the new Worker. The staging workflow runs [the read-only plan check](../cloudflare/scripts/staging_config.py) with the existing deployment credentials. The generated config adds the AI binding only if the subscriptions API returns a complete successful list with no subscriptions other than optional R2. Missing billing read access, unexpected plans or errors leave AI disabled. Do not grant billing write access. Local Wrangler and direct deploys with the base config omit AI.
+
+Keep Workers Free. The [account-wide free allowance](https://developers.cloudflare.com/workers-ai/platform/pricing/) is shared across apps. The D1 limits are request limits for this app, not an account billing cap. Plan verification occurs at deploy time. Before any separate account upgrade, remove the AI binding by deploying the base config and verify that the stylist endpoint returns 503 for a valid signed-in request. No automatic upgrade, fallback provider or paid retry is configured.
+
 ## Original plan and gates
 
 1. **Local port:** finish all existing API routes and contract tests. Add R2 upload/update/delete with MIME, magic-byte, size and ownership checks. Preserve private images and the frontend/Android response shape. Ensure image key cleanup after database writes.

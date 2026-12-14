@@ -53,3 +53,4 @@ frontend/.lighthouseci/
 frontend/test-results/
 frontend/playwright-report/
 .cache/
+/cloudflare/wrangler.staging.generated.jsonc

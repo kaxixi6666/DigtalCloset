@@ -1,5 +1,9 @@
 # 后端运行与验证
 
+## AI Stylist
+
+[测试站部署检查](cloudflare-migration.md#ai-stylist) 通过后使用 Workers AI 的 GPT-OSS-20B。普通本地配置无 AI 绑定，接口返回 503。每个 UTC 日每人最多 10 次，当前 D1 全站最多 60 次。失败也占次数。请求限制为 4 KiB 的消息 JSON 和最多 768 个生成 token。前端只发送本次提问和语言，服务端从当前账号分类抽取最多 18 件衣物，仅向模型提供临时编号、规范化类别、颜色、季节和穿着次数。避免在问题中包含私人信息，输入过滤无法识别所有个人信息。回答最多关联 5 件已选衣物。
+
 ## Cloudflare 测试环境
 
 [Python Worker](../cloudflare/src/main.py) 的 `Default.fetch` 先检查传输协议，再将 API 和系统路由交给 FastAPI ASGI，其他请求交给 Workers Static Assets。构建目录为 `frontend/dist`。[Wrangler](../cloudflare/wrangler.jsonc) 设置 `run_worker_first: true`，静态请求也经过 Worker。

@@ -25,7 +25,7 @@
 |GET|`/api/data/summary`|个人资料、统计、设置和会员信息。业务列表初始为空，不能据此判断用户没有衣物|
 |GET|`/api/data/closet`|当前用户衣物|
 |GET|`/api/data/marketplace`|市场商品及当前用户的收藏状态|
-|GET|`/api/data/outfits`、`/api/data/messages`|按模块读取穿搭或聊天记录|
+|GET|`/api/data/outfits`|读取穿搭|
 |GET|`/api/bootstrap`|兼容旧客户端，遍历衣柜和市场分页并合并穿搭、聊天等数据|
 
 两个分页接口均返回 `items` 和 `hasMore`。例如 `GET /api/data/closet?offset=0&limit=30`。offset 从 0 开始，limit 默认为 30，范围为 1–100。下一页按已收条数增加 offset。客户端在首次需要模块时连续拉取各页，详见[前端说明](frontend.md)。
@@ -41,7 +41,9 @@
 |POST|`/api/marketplace/{listing_id}/favorite`|切换收藏|
 |GET、POST|`/api/marketplace/{listing_id}/messages`|读取、发送商品消息|
 |POST、DELETE|分别为 `/api/outfits`、`/api/outfits/{outfit_id}`|创建、删除穿搭|
-|POST|`/api/chat/messages`|保存聊天消息|
+|POST|`/api/chat/messages`|保存聊天消息，兼容旧客户端，不调用模型|
+|POST|`/api/chat/stylist`|登录后提交 `{"text":"今天穿什么？","language":"zh"}`，支持 zh、ja、en，最多 300 字符。成功返回 `messages` 问答两条，回复可含 `picks`（id、name、image）。400 输入不合规，429 当天次数用完，503 免费模型不可用。失败不自动重试|
+|GET|`/api/data/messages`|当前用户的聊天记录及仍拥有的推荐单品|
 |PUT|`/api/profile`、`/api/profile/avatar`|更新个人资料、头像|
 |PUT|`/api/settings/language`|接受 zh、en、ja，其他值返回 400|
 |GET|`/api/membership/me`、`/api/storage/me`|查询会员状态或个人容量及近一天上传次数|

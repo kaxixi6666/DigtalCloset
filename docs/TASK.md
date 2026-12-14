@@ -2,6 +2,10 @@
 
 [GitHub Issues](https://github.com/kaxixi6666/DigtalCloset/issues) 管理缺陷状态和优先级。本页记录版本边界、验证依据和待办，不替代 Issue 台账。
 
+## 2026-12-14 · AI Stylist 本地实现
+
+新增[免费套餐检查](cloudflare-migration.md#ai-stylist)、D1 次数预占、双端入口和推荐保存。合成样本已验证模型 API 和解析器。本地 43 项 Worker、89 项 Vitest、12 项 Playwright 测试通过。Android 调试包签名已验证。待测试站部署后确认 CI 的套餐读取权限、实际 AI 绑定及真机交互。
+
 ## 2026-12-14 · 收藏卡片对齐
 
 [Issue #9](https://github.com/kaxixi6666/DigtalCloset/issues/9) 移除收藏页每组三张中第二张图片的特殊比例，复用响应式网格。Playwright 检查 2–6 列下的图片高度及同排价格位置。

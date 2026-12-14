@@ -1,6 +1,6 @@
 # Closet+
 
-[Cloudflare staging](https://digitalcloset-staging.kaxixi.workers.dev/) runs on `migration/cloudflare`. Use synthetic accounts only. [Local Worker setup and tests](docs/backend.md) cover both D1 migrations. See [deployment gates](docs/cloudflare-migration.md) and [release status](docs/TASK.md). Production cutover is pending. Preserve Render, PostgreSQL and GitHub Pages for rollback.
+[Cloudflare staging](https://digitalcloset-staging.kaxixi.workers.dev/) runs on `migration/cloudflare`. Use synthetic accounts only. [Local Worker setup and tests](docs/backend.md) cover all D1 migrations. AI Stylist requires a [verified Workers Free deployment](docs/cloudflare-migration.md#ai-stylist). See [deployment gates](docs/cloudflare-migration.md) and [release status](docs/TASK.md). Production cutover is pending. Preserve Render, PostgreSQL and GitHub Pages for rollback.
 
 Languages: [中文](#中文) | [日本語](#日本語) | [English](#english)
 

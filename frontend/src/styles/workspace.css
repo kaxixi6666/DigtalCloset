@@ -114,6 +114,7 @@
     padding-block: 16px;
     background: #f7f4eff5;
   }
+  .web-layout .mobile-stylist { display: none; }
   .web-layout .desktop-add { display: flex; }
   .web-layout .mobile-add { display: none; }
   .web-layout .closet-summary button > :first-child { font-size: 14px; }

@@ -2,7 +2,7 @@ import { convertCurrency, formatCurrency, getPreferredCurrency, type CurrencyCod
 import { ProtectedImage } from "../items/ProtectedImage";
 import { Capacitor } from "@capacitor/core";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { Plus, ChevronDown, Flower2, Sun, Leaf, Snowflake } from "lucide-react";
+import { Sparkles, Plus, ChevronDown, Flower2, Sun, Leaf, Snowflake } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useAppData } from "../../app-data";
@@ -123,6 +123,10 @@ export function ClosetScreen() {
     <div className="min-h-full bg-[#f7f4ef] px-4 pb-28 pt-6">
       <div className="closet-heading mb-4 flex items-center justify-between">
         <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-stone-900">{t("closetTitle")}</h1>
+        <button type="button" aria-label="AI Stylist" onClick={() => navigate("/chat")}
+          className="mobile-stylist flex h-11 w-11 items-center justify-center rounded-full bg-[#dcece1] text-[#315744]">
+          <Sparkles aria-hidden="true" className="h-5 w-5" />
+        </button>
         <button
           type="button"
           className="desktop-add hidden items-center gap-2 rounded-full bg-[#315744] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#234532]"

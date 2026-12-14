@@ -60,6 +60,7 @@ export interface ChatMessage {
   id: string;
   text: string;
   sender: "me" | "them";
+  picks?: Pick<ClosetItem, "id" | "name" | "image">[];
   createdAt: string;
 }
 

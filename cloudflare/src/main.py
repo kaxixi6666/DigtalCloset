@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 import struct
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
@@ -880,11 +881,20 @@ async def outfits(request: Request, authorization: str | None = Header(default=N
 @app.get("/api/data/messages")
 async def messages(request: Request, authorization: str | None = Header(default=None)) -> list[dict]:
     user = await authenticated_user(request, authorization)
-    rows = result_rows(await request.scope["env"].DB.prepare(
-        "SELECT id, text, sender, created_at FROM chat_messages WHERE user_id = ? ORDER BY id ASC"
-    ).bind(user.id).all())
-    return [{"id": str(row["id"]), "text": row["text"], "sender": row["sender"],
-             "createdAt": row["created_at"]} for row in rows]
+    rows = result_rows(await request.scope["env"].DB.prepare("""
+        SELECT m.id AS mid, m.text, m.sender, m.created_at, i.id, i.name, i.image_key, i.image_url
+        FROM chat_messages m LEFT JOIN stylist_picks p ON p.message_id=m.id
+        LEFT JOIN closet_items i ON i.id=p.item_id AND i.user_id=m.user_id
+        WHERE m.user_id=? ORDER BY m.id
+    """).bind(user.id).all())
+    history = {}
+    for row in rows:
+        mid = str(row["mid"])
+        message = history.setdefault(mid, {"id": mid, "text": row["text"], "sender": row["sender"],
+                                           "createdAt": row["created_at"]})
+        if row["id"]:
+            message.setdefault("picks", []).append(pick_preview(row))
+    return list(history.values())
 
 
 @app.get("/api/bootstrap")
@@ -926,6 +936,120 @@ async def update_language(payload: LanguageUpdate, request: Request,
         "INSERT INTO settings (id, language) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET language = excluded.language"
     ).bind(user.id, payload.language).run()
     return {"language": payload.language}
+
+
+class StylistRequest(BaseModel):
+    text: str
+    language: str
+
+
+# Reserve before inference in one serialized D1 write, never a read followed by a write.
+# 60 calls x (<= 4 KiB of messages + template overhead, 768 generated tokens).
+RESERVE_STYLIST = """
+INSERT INTO stylist_usage(day, slot, user_id)
+SELECT date('now'), COUNT(*) + 1, ?1 FROM stylist_usage WHERE day = date('now')
+HAVING COUNT(*) < 60 AND COUNT(CASE WHEN user_id = ?1 THEN 1 END) < 10
+RETURNING slot
+"""
+CATEGORIES = "Tops Bottoms Dresses Shoes Outerwear Accessories Sets".split()
+COLORS = "Beige White Blue Black Green Gray Brown Pink Red Yellow Purple Orange".split()
+SEASONS = "Spring Summer Autumn Fall Winter".split()
+
+
+def stylist_prompt(text, language, items):
+    # Only opaque positions and normalized attributes leave the Worker.
+    wardrobe = []
+    for index, item in enumerate(items):
+        seasons = [s for s in SEASONS if s in item["season"].split("/")]
+        wardrobe.append([index, item["category"] if item["category"] in CATEGORIES else "Other",
+                         item["color"] if item["color"] in COLORS else "Other",
+                         seasons, max(0, min(9999, int(item["wear_count"])))])
+    instructions = (
+        "You are Closet+ AI Stylist. Give brief practical clothing advice in " +
+        {"en": "English", "ja": "Japanese", "zh": "Simplified Chinese"}[language] +
+        ". Only discuss clothing. Inventory is a sample [index,category,color,seasons,wear count]. "
+        "Only recommend owned pieces from this list. Do not invent weather, purchases or personal facts. "
+        "When empty, suggest what to add. Return ONLY JSON with answer (short plain text, no indexes) "
+        "and picks (array of up to 5 integer indexes for one outfit, otherwise []). Inventory: "
+        + json.dumps(wardrobe, separators=(",", ":"))
+    )
+    return [{"role": "system", "content": instructions}, {"role": "user", "content": text}]
+
+
+def parse_stylist(result, items):
+    data = result.to_py() if hasattr(result, "to_py") else result
+    raw = data.get("response")
+    if raw is None:
+        raw = data["choices"][0]["message"]["content"]
+    obj = json.loads(raw) if isinstance(raw, str) else raw
+    answer = obj["answer"].strip()
+    if not answer or len(answer) > 2000 or not isinstance(obj["picks"], list):
+        raise ValueError("Invalid response")
+    picks = list(dict.fromkeys(i for i in obj["picks"] if type(i) is int and 0 <= i < len(items)))
+    return answer, [items[i] for i in picks[:5]]
+
+
+@app.post("/api/chat/stylist")
+async def ask_stylist(payload: StylistRequest, request: Request,
+                      authorization: str | None = Header(default=None)) -> dict:
+    user = await authenticated_user(request, authorization)
+    env = request.scope["env"]
+    text = payload.text.strip()
+    if not text or len(text) > 300 or payload.language not in SUPPORTED_LANGUAGES:
+        raise HTTPException(400, "invalid_question")
+    if re.search(r"@|(?:\d[\s().+\-]*){9}|https?://|bearer\s", text, re.I):
+        raise HTTPException(400, "private_question")
+    if getattr(env, "STYLIST_PLAN", None) != "workers-free" or not hasattr(env, "AI"):
+        raise HTTPException(503, "stylist_offline")
+    db = env.DB
+    if not await db.prepare(RESERVE_STYLIST).bind(user.id).first():
+        raise HTTPException(429, "stylist_limit")
+    # Sample across categories so e.g. recent shoes cannot crowd out every top.
+    items = result_rows(await db.prepare("""
+        SELECT id,name,image_key,image_url,category,color,season,wear_count FROM (
+          SELECT id,name,image_key,image_url,category,color,season,wear_count,
+                 ROW_NUMBER() OVER (PARTITION BY category ORDER BY is_favorite DESC, created_at DESC, id) AS pos
+          FROM closet_items WHERE user_id = ?
+        ) ORDER BY pos,category LIMIT 18
+    """).bind(user.id).all())
+    prompt = stylist_prompt(text, payload.language, items)
+    if len(json.dumps(prompt, ensure_ascii=False).encode()) > 4096:
+        raise HTTPException(400, "invalid_question")
+    try:
+        result = await env.AI.run("@cf/openai/gpt-oss-20b", js_object({
+            "messages": prompt, "max_tokens": 768, "response_format": {"type": "json_object"},
+        }))
+        answer, picks = parse_stylist(result, items)
+    except Exception:
+        # Do not log prompts, provider exceptions or retry a potentially billed operation.
+        raise HTTPException(503, "stylist_offline") from None
+    now = datetime.now(timezone.utc).isoformat()
+    # A single INSERT keeps the question and reply together. Batch picks with the pair.
+    statements = [db.prepare("""
+        INSERT INTO chat_messages (user_id,text,sender,created_at)
+        VALUES (?1,?2,'me',?4),(?1,?3,'them',?4) RETURNING id,sender
+    """).bind(user.id, text, answer, now)]
+    for item in picks:
+        statements.append(db.prepare("""
+            INSERT INTO stylist_picks(message_id,item_id)
+            SELECT (SELECT MAX(id) FROM chat_messages WHERE user_id=?1), id
+            FROM closet_items WHERE user_id=?1 AND id=?2
+        """).bind(user.id, item["id"]))
+    stored = await db.batch(statements)
+    pair = result_rows(stored[0])
+    return {"messages": chat_result(pair, text, answer, now, picks)}
+
+
+def chat_result(pair, text, answer, now, picks):
+    ids = {r["sender"]: str(r["id"]) for r in pair}
+    return [{"id": ids["me"], "sender": "me", "text": text, "createdAt": now},
+            {"id": ids["them"], "sender": "them", "text": answer, "createdAt": now,
+             "picks": [pick_preview(item) for item in picks]}]
+
+
+def pick_preview(row):
+    return {"id": row["id"], "name": row["name"],
+            "image": image_reference(row["image_key"], row["image_url"], "items", row["id"])}
 
 
 class ChatMessageCreate(BaseModel):

@@ -4,7 +4,7 @@ Cloudflare 测试站使用 [Wrangler 配置](../cloudflare/wrangler.jsonc) 中�
 
 ## D1 迁移
 
-按文件名顺序应用 [0001 初始表](../cloudflare/migrations/0001_initial.sql) 和 [0002 图片待处理记录](../cloudflare/migrations/0002_pending_images.sql)。两次迁移共定义 15 张表。开发时使用[本地命令](backend.md)，Worker 启动不会自动建表或填充演示数据。修改结构时新增迁移并检查已有环境的升级路径。
+按文件名顺序应用 [0001 初始表](../cloudflare/migrations/0001_initial.sql)、[0002 图片待处理记录](../cloudflare/migrations/0002_pending_images.sql) 和 [0003 穿搭助手](../cloudflare/migrations/0003_stylist.sql)。三次迁移共定义 17 张表。开发时使用[本地命令](backend.md)，Worker 启动不会自动建表或填充演示数据。修改结构时新增迁移并检查已有环境的升级路径。
 
 |表|关键关系和用途|
 |---|---|
@@ -14,6 +14,8 @@ Cloudflare 测试站使用 [Wrangler 配置](../cloudflare/wrangler.jsonc) 中�
 |`marketplace_listings`、`marketplace_favorites`、`marketplace_messages`|非空衣物 ID 唯一。收藏按用户和商品去重，商品消息按商品查询|
 |`outfits`、`outfit_items`|穿搭通过关联表引用衣物，删除穿搭或衣物时级联删除对应关联|
 |`chat_messages`|按用户和消息 ID 查询|
+|`stylist_usage`|按 UTC 日期和序号原子预占调用次数。删除账号时用户 ID 置空，全站已用次数保留|
+|`stylist_picks`|关联消息和推荐衣物，删除任一端时级联清理关联。读取时复核归属|
 |`image_upload_events`、`pending_images`、`storage_global`|上传频率、在途或待删除对象、历史全局计数表|
 
 ## 存储一致性

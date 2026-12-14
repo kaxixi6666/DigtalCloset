@@ -77,6 +77,11 @@ class FrontendContractTests(unittest.TestCase):
         self.assertNotEqual(current, listing["image"])
         self.assertEqual(self.request(current, token=self.token)[0], 200)
 
+    def test_stylist_local_has_no_remote_ai(self):
+        body = {"text": "Spring outfit", "language": "en"}
+        self.assertEqual(self.request("/api/chat/stylist", "POST", body)[0], 401)
+        self.assertEqual(self.request("/api/chat/stylist", "POST", body, self.token)[0], 503)
+
     def test_outfits_and_chat(self):
         item = self.ok("/api/items", "POST", self.item())
         outfit = self.ok("/api/outfits", "POST", {"name": "New Outfit", "item_ids": [item["id"]]})

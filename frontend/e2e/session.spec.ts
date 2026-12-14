@@ -16,7 +16,7 @@ test("a fresh visit to a private page opens sign-in", async ({ page }) => {
   await expect(page.getByRole("navigation")).toHaveCount(0);
 });
 
-test("sign in, refresh the profile, then open the closet on demand", async ({ page, baseURL }) => {
+test("sign in, refresh the profile, then open the closet and stylist on demand", async ({ page, baseURL, isMobile }) => {
   const profile = {
     id: 1, email: "demo@example.invalid", username: "Demo User",
     avatarUrl: null, totalItems: 0, listings: 0, favorites: 0,
@@ -34,6 +34,14 @@ test("sign in, refresh the profile, then open the closet on demand", async ({ pa
       return route.fulfill({ json: {
         profile, settings: { language: "en" }, items: [], outfits: [], messages: [], marketplaceItems: [],
       } });
+    }
+    if (path === "/api/data/messages") return route.fulfill({ json: [] });
+    if (path === "/api/chat/stylist") {
+      expect(request.postDataJSON()).toEqual({ text: "What should I wear today?", language: "en" });
+      return route.fulfill({ json: { messages: [
+        { id: "1", text: "What should I wear today?", sender: "me" },
+        { id: "2", text: "Add a warm sweater.", sender: "them" },
+      ] } });
     }
     if (path === "/api/data/outfits") return route.fulfill({ json: [] });
     if (path === "/api/data/closet") {
@@ -57,6 +65,13 @@ test("sign in, refresh the profile, then open the closet on demand", async ({ pa
   await expect(page.getByText("No items match this filter.")).toBeVisible();
   const emptyCard = page.locator("section").filter({ hasText: "Total items" });
   await expect(emptyCard.getByText("0", { exact: true })).toHaveCount(5);
+  expect(closetRequests).toBe(1);
+  const entry = isMobile ? page.getByRole("button", { name: "AI Stylist" }) : page.getByRole("link", { name: "Chat" });
+  await entry.click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await page.getByText("What should I wear today?").click();
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("Add a warm sweater.")).toBeVisible();
   expect(closetRequests).toBe(1);
 });
 

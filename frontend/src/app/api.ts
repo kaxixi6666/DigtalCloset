@@ -217,6 +217,11 @@ export const api = {
     request<{ ok: boolean }>(`/api/outfits/${outfitId}`, {
       method: "DELETE",
     }),
+  askStylist: (text: string, language: SupportedLanguage) =>
+    request<{ messages: ChatMessage[] }>("/api/chat/stylist", {
+      method: "POST",
+      body: JSON.stringify({ text, language }),
+    }),
   sendMessage: (payload: { text: string; sender: "me" | "them" }) =>
     request<ChatMessage>("/api/chat/messages", {
       method: "POST",

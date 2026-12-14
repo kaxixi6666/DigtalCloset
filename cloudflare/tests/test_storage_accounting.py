@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Row(types.SimpleNamespace):
-    pass
+    def __getitem__(self, key):
+        return getattr(self, key)
 
 
 class Statement:

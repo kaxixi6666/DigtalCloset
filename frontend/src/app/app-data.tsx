@@ -8,7 +8,7 @@ import {
 } from "react";
 import { api } from "./api";
 import { getAuthUserEmail, hasAuthSession } from "./auth";
-import type { BootstrapResponse, ChatMessage, ClosetItem, MarketplaceItem, Outfit, Profile, SupportedLanguage } from "./types";
+import type { BootstrapResponse, ClosetItem, MarketplaceItem, Outfit, Profile, SupportedLanguage } from "./types";
 
 type AppDataContextValue = BootstrapResponse & {
   isLoading: boolean;
@@ -42,7 +42,7 @@ type AppDataContextValue = BootstrapResponse & {
   toggleMarketplaceFavorite: (listingId: string) => Promise<MarketplaceItem>;
   createOutfit: (itemIds: string[], name?: string) => Promise<Outfit>;
   deleteOutfit: (outfitId: string) => Promise<void>;
-  sendMessage: (text: string) => Promise<ChatMessage>;
+  askStylist: (text: string, language: SupportedLanguage) => Promise<void>;
   updateLanguagePreference: (language: SupportedLanguage) => Promise<void>;
   updateProfileAvatar: (avatarUrl: string | null) => Promise<void>;
   updateProfile: (payload: { username?: string; gender?: string; birthday?: string; address?: string }) => Promise<void>;
@@ -297,18 +297,24 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         return updated;
       },
       async createOutfit(itemIds, name = "New Outfit") {
+        const requestId = latestBootstrapRequestId.current;
         const outfit = await api.createOutfit({ name, item_ids: itemIds });
-        setState((current) => ({ ...current, outfits: [outfit, ...current.outfits] }));
+        if (requestId === latestBootstrapRequestId.current) {
+          setState((current) => current.profile.id === state.profile.id
+            ? { ...current, outfits: [outfit, ...current.outfits] } : current);
+        }
         return outfit;
       },
       async deleteOutfit(outfitId) {
         await api.deleteOutfit(outfitId);
         setState((current) => ({ ...current, outfits: current.outfits.filter((outfit) => outfit.id !== outfitId) }));
       },
-      async sendMessage(text) {
-        const message = await api.sendMessage({ text, sender: "me" });
-        setState((current) => ({ ...current, messages: [...current.messages, message] }));
-        return message;
+      async askStylist(text, language) {
+        const requestId = latestBootstrapRequestId.current;
+        const { messages } = await api.askStylist(text, language);
+        if (requestId !== latestBootstrapRequestId.current) return;
+        setState((current) => current.profile.id === state.profile.id
+          ? { ...current, messages: [...current.messages, ...messages] } : current);
       },
       async updateLanguagePreference(language) {
         await api.updateLanguage(language);
