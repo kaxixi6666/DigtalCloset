@@ -1,5 +1,9 @@
 # Frontend Notes
 
+## 客户端技术栈
+
+React、TypeScript 与 React Router 负责页面和路由，Vite 构建，Tailwind CSS 与 Radix UI 提供样式和交互组件。Web 与 Capacitor Android 共享代码，分别使用浏览器 fetch 和 CapacitorHttp 请求业务 API。具体版本见[架构表](../TECHNICAL.md)，安装依赖以[锁文件](../frontend/package-lock.json)为准。
+
 ## 网页布局与 Android
 
 [AppShell](../frontend/src/app/components/Root.tsx) 仅对非原生浏览器启用 [响应式样式](../frontend/src/styles/workspace.css)。以下列数适用于衣柜、商城和收藏。收藏按行排列，图片框统一使用 0.88 宽高比，等比裁切并对齐同排价格，穿搭选择区在桌面显示 3–4 列。

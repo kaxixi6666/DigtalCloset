@@ -20,6 +20,8 @@ The Worker uses FastAPI 0.163.2 and Starlette 1.10.0. An initial FastAPI 0.115.0
 
 ## AI Stylist
 
+[Deployment 87471e4](https://github.com/kaxixi6666/DigtalCloset/actions/runs/49280087992/job/151621547426) published the UI and API without an AI binding because the workflow could not verify Workers Free. Check the deployment log for the version you are using. A successful deploy alone does not confirm that inference is enabled.
+
 Apply `0003_stylist.sql` before deploying the new Worker. The staging workflow runs [the read-only plan check](../cloudflare/scripts/staging_config.py) with the existing deployment credentials. The generated config adds the AI binding only if the subscriptions API returns a complete successful list with no subscriptions other than optional R2. Missing billing read access, unexpected plans or errors leave AI disabled. Do not grant billing write access. Local Wrangler and direct deploys with the base config omit AI.
 
 Keep Workers Free. The [account-wide free allowance](https://developers.cloudflare.com/workers-ai/platform/pricing/) is shared across apps. The D1 limits are request limits for this app, not an account billing cap. Plan verification occurs at deploy time. Before any separate account upgrade, remove the AI binding by deploying the base config and verify that the stylist endpoint returns 503 for a valid signed-in request. No automatic upgrade, fallback provider or paid retry is configured.
@@ -51,9 +53,9 @@ On 2026-12-10 a permanent **empty** free D1 staging database was created and ini
 
 ## Deployment and remaining gates
 
-Follow [local setup](backend.md) for both D1 migrations and isolated runtime checks. Do not recreate existing staging resources. The [workflow](../.github/workflows/cloudflare.yml) runs the reusable quality gate. A push to `migration/cloudflare` or manual dispatch can deploy when `CLOUDFLARE_STAGING_READY` is true and the `cloudflare-staging` environment permits it. A push to `codex/cloudflare-migration` runs checks only.
+Follow [local setup](backend.md) for all three D1 migrations and isolated runtime checks. Do not recreate existing staging resources. The [workflow](../.github/workflows/cloudflare.yml) runs the reusable quality gate. A push to `migration/cloudflare` or manual dispatch can deploy when `CLOUDFLARE_STAGING_READY` is true and the `cloudflare-staging` environment permits it. A push to `codex/cloudflare-migration` runs checks only.
 
-The deployment uses GitHub environment secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. It builds the same-origin frontend, applies the idempotent second migration to the already initialized staging D1 and deploys with pywrangler. Review future schema changes explicitly. The workflow does not automatically apply arbitrary new migration files.
+The deployment uses GitHub environment secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. It builds the same-origin frontend, applies [0002](../cloudflare/migrations/0002_pending_images.sql) and [0003](../cloudflare/migrations/0003_stylist.sql) to staging D1 initialized with 0001 and deploys with pywrangler. Review future schema changes explicitly. The workflow does not automatically apply arbitrary new migration files.
 
 After a domain change, check HTTPS for the page and health endpoint, HTTP redirection, rejection of plaintext API requests and the unauthenticated summary response. Rebuild native clients with the new origin. See [transport behavior](backend.md).
 

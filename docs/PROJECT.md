@@ -1,83 +1,23 @@
-# Project: Closet+
+# Closet+ project index
 
-## Overview
-Closet+ is a mobile-first digital wardrobe and second-hand clothing marketplace.
+[Product](../PRODUCT.md) · [Architecture and versions](../TECHNICAL.md) · [Code map](CODE_MAP.md) · [Release history](TASK.md)
 
-The active product implementation uses:
+## Runtime boundaries
 
-- Frontend: React + Vite + TypeScript
-- Backend: FastAPI (Python)
-- Database: PostgreSQL
+|Environment|Client and API|Persistence|
+|---|---|---|
+|[Cloudflare staging](https://digitalcloset-staging.kaxixi.workers.dev/)|React, TypeScript and Tailwind CSS built with Vite. Workers Static Assets and FastAPI on Python Workers share one HTTPS origin.|D1 for application records and session hashes. Private R2 for uploaded images.|
+|Android|Capacitor packages the same UI. Set the HTTPS API origin at build time using [the environment example](../frontend/.env.cloudflare.example).|Uses the configured API and its account permissions.|
+|Local Worker|Wrangler serves the build and API on loopback port 8787. Vite can proxy to that port.|Local D1 and R2 simulation with synthetic fixtures. No remote AI binding by default.|
+|Legacy rollback|GitHub Pages and Render, or a self-hosted Caddy and Uvicorn stack using Docker Compose.|PostgreSQL through psycopg in [the legacy backend](../backend/app/).|
 
-## Repository Layout
+Cloudflare staging tracks `migration/cloudflare`. Production cutover is pending. Keep synthetic data separate from legacy accounts and images. Only the Worker may use D1, R2 and optional Workers AI bindings on behalf of clients.
 
-- `frontend/`: web app source and frontend tooling
-- `backend/`: FastAPI app and PostgreSQL integration
-- `docs/`: external memory, project index, and operating notes
+## Where to start
 
-## Frontend
-
-### Location
-- `frontend/src/`
-
-### Important files
-- `frontend/src/app/App.tsx`
-- `frontend/src/app/routes.tsx`
-- `frontend/src/app/i18n.tsx`
-- `frontend/src/app/api.ts`
-- `frontend/src/app/app-data.tsx`
-- `frontend/src/app/types.ts`
-
-### Main screens
-- Closet
-- Item Detail
-- Add Item
-- Outfit Builder
-- Marketplace
-- Favorites
-- Chat
-- Profile
-- Settings
-- Login
-- Register
-
-## Backend
-
-### Location
-- `backend/main.py`
-- `backend/requirements.txt`
-- `backend/app/`
-
-### Responsibilities
-- initialize PostgreSQL schema
-- seed initial data
-- expose REST endpoints
-- persist state changes for app interactions
-
-## Product Constraints
-- `frontend/src/` is the source of truth for UI work
-- do not reintroduce frontend mock data as persistent state
-- use API-backed interactions for persisted features
-- use i18n resources for screen text
-- keep PostgreSQL credentials out of Git-tracked files
-
-## Environment Notes
-- Conda installation: `/Users/kaxixi/miniconda3`
-- preferred backend environment: `digitalcloset`
-
-## Dev Run Paths
-
-### Frontend
-```bash
-cd frontend
-npm run dev
-```
-
-### Backend
-```bash
-docker compose up db -d
-source ~/miniconda3/etc/profile.d/conda.sh
-conda activate digitalcloset
-export DATABASE_URL=postgresql://closetplus:closetplus@127.0.0.1:5432/closetplus
-uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
-```
+- **Run locally** — follow the [Worker setup](backend.md#本地-worker) to build the client, initialize local D1 and launch Wrangler. The default Vite proxy targets the legacy port 8000. See [client configuration](frontend.md) for the Worker override.
+- **Change a screen** — start in [routes](../frontend/src/app/routes.tsx), [screens](../frontend/src/app/components/screens/) and [translations](../frontend/src/app/i18n.tsx). Supported languages are Japanese, English and Simplified Chinese.
+- **Change a request** — keep [client types](../frontend/src/app/types.ts), [API calls](../frontend/src/app/api.ts), [shared state](../frontend/src/app/app-data.tsx), [Worker routes](../cloudflare/src/main.py) and the [API contract](api.md) consistent. Verify ownership using the authenticated session.
+- **Change storage** — review [D1 and R2](database.md) before adding an explicit [migration](../cloudflare/migrations/). The Worker does not run the legacy schema initializer.
+- **Check AI availability** — see [deployment conditions](cloudflare-migration.md#ai-stylist). The chat screen can ship without a model binding. Listing messages work independently of AI.
+- **Verify a release** — run [browser checks](frontend.md#browser-checks) and [local Worker tests](backend.md#本地-worker). Review the [quality gate](../.github/workflows/quality-gate.yml), [bug policy](../BUG_POLICY.md) and [security guidance](../SECURITY.md).

@@ -2,13 +2,17 @@
 
 [GitHub Issues](https://github.com/kaxixi6666/DigtalCloset/issues) 管理缺陷状态和优先级。本页记录版本边界、验证依据和待办，不替代 Issue 台账。
 
+## 技术栈文档同步
+
+[Issue #7](https://github.com/kaxixi6666/DigtalCloset/issues/7) 补充同步 [README](../README.md)、[产品说明](../PRODUCT.md)、[架构与依赖版本](../TECHNICAL.md) 和 [项目索引](PROJECT.md)。Cloudflare 测试站、Android 客户端和旧版回退环境分别说明。文档基于提交 `87471e4`，未执行生产切换。
+
 ## 2026-12-14 · 桌面抽屉回归测试
 
-[Issue #10](https://github.com/kaxixi6666/DigtalCloset/issues/10) 记录 CI 的 Escape 关闭超时。Playwright 先检查关闭按钮获得焦点并等待打开动画完成，再发送 Escape。保留原有断言。桌面用例本地重复 8 次和完整 12 项浏览器测试均通过，待 CI 复验。
+[Issue #10](https://github.com/kaxixi6666/DigtalCloset/issues/10) 记录 CI 的 Escape 关闭超时。Playwright 先检查关闭按钮获得焦点并等待打开动画完成，再发送 Escape。保留原有断言。桌面用例本地重复 8 次和完整 12 项浏览器测试均通过，[GitHub Actions 复验通过](https://github.com/kaxixi6666/DigtalCloset/actions/runs/49280087992)。
 
 ## 2026-12-14 · AI Stylist 本地实现
 
-新增[免费套餐检查](cloudflare-migration.md#ai-stylist)、D1 次数预占、双端入口和推荐保存。合成样本已验证模型 API 和解析器。本地 43 项 Worker、89 项 Vitest、12 项 Playwright 测试通过。Android 调试包签名已验证。待测试站部署后确认 CI 的套餐读取权限、实际 AI 绑定及真机交互。
+新增[免费套餐检查](cloudflare-migration.md#ai-stylist)、D1 次数预占、双端入口和推荐保存。合成样本已验证模型 API 和解析器。本地 43 项 Worker、89 项 Vitest、12 项 Playwright 测试通过。Android 调试包签名已验证。[测试站部署](https://github.com/kaxixi6666/DigtalCloset/actions/runs/49280087992/job/151621547426)成功，但未能确认 Workers Free，该版本未绑定 AI。仍需排查套餐校验原因并验证 Android 真机交互。
 
 ## 2026-12-14 · 收藏卡片对齐
 

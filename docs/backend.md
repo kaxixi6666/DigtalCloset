@@ -1,5 +1,9 @@
 # 后端运行与验证
 
+## 运行时与工具
+
+Cloudflare 测试站使用 Python Workers 的 ASGI 适配器、FastAPI 和 Pydantic。通过 uv 管理[运行时依赖](../cloudflare/pyproject.toml)及[锁定版本](../cloudflare/uv.lock)，通过 pywrangler 操作本地模拟器。旧版后端的 Uvicorn 和 psycopg 仅在旧环境使用。
+
 ## AI Stylist
 
 [测试站部署检查](cloudflare-migration.md#ai-stylist) 通过后使用 Workers AI 的 GPT-OSS-20B。普通本地配置无 AI 绑定，接口返回 503。每个 UTC 日每人最多 10 次，当前 D1 全站最多 60 次。失败也占次数。请求限制为 4 KiB 的消息 JSON 和最多 768 个生成 token。前端只发送本次提问和语言，服务端从当前账号分类抽取最多 18 件衣物，仅向模型提供临时编号、规范化类别、颜色、季节和穿着次数。避免在问题中包含私人信息，输入过滤无法识别所有个人信息。回答最多关联 5 件已选衣物。

@@ -42,6 +42,9 @@
 - `frontend/src/app/components/screens/RegisterScreen.tsx`
 
 ## Cloudflare and verification
+- [Worker dependencies](../cloudflare/pyproject.toml) · [Python lock](../cloudflare/uv.lock) · [Frontend lock](../frontend/package-lock.json)
+- [AI Stylist deployment check](../cloudflare/scripts/staging_config.py) · [Quota and picks schema](../cloudflare/migrations/0003_stylist.sql) · [Isolation and quota tests](../cloudflare/tests/test_stylist.py)
+- [Android configuration](../frontend/capacitor.config.json) · [Android SDK versions](../frontend/android/variables.gradle)
 - [Request routing, ASGI and API](../cloudflare/src/main.py) · [Password hashing](../cloudflare/src/security.py)
 - [Bindings and assets](../cloudflare/wrangler.jsonc) · [D1 migrations](../cloudflare/migrations/) · [Worker tests](../cloudflare/tests/)
 - [Browser sessions and closet tests](../frontend/e2e/session.spec.ts) · [Lighthouse budgets](../frontend/lighthouserc.cjs)
@@ -55,6 +58,7 @@
 - `docker-compose.yml`: local PostgreSQL, backend, and frontend services
 
 ## Documentation Map
+- [Product scope](../PRODUCT.md) · [System architecture](../TECHNICAL.md) · [Deployment boundaries](cloudflare-migration.md)
 - `docs/PROJECT.md`: project overview and architecture
 - `docs/TASK.md`: active memory and current work state
 - `docs/api.md`: API index
