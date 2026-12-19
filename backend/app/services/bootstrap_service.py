@@ -8,6 +8,7 @@ from psycopg import Connection
 from app.db import fetch_all, fetch_one
 from app.services.item_service import parse_item, parse_listing
 from app.services.avatar_service import avatar_reference
+from app.services.settings_service import SUPPORTED_LANGUAGES
 
 
 def is_premium(membership_type: str, membership_expires_at: datetime | None) -> bool:
@@ -64,6 +65,7 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
             FROM marketplace_listings l
             LEFT JOIN marketplace_favorites mf
                 ON mf.listing_id = l.id AND mf.user_id = %s
+            WHERE l.user_id IS NOT NULL
             ORDER BY l.created_at DESC
             """,
             (user["id"],),
@@ -125,7 +127,7 @@ def fetch_bootstrap(connection: Connection[Any], user: dict[str, Any]) -> dict[s
             "favorites": len([item for item in items if item["isFavorite"]]) + (marketplace_favorite_count or 0),
         },
         "settings": {
-            "language": settings["language"] if settings else "en",
+            "language": settings["language"] if settings and settings["language"] in SUPPORTED_LANGUAGES else "en",
         },
         "membership": {
             "plan": membership_type,
@@ -165,7 +167,7 @@ def fetch_profile_summary(connection: Connection[Any], user: dict[str, Any]) -> 
             "totalItems": counts["total_items"], "listings": counts["listings"],
             "favorites": counts["favorites"],
         },
-        "settings": {"language": counts["language"] or "en"},
+        "settings": {"language": counts["language"] if counts["language"] in SUPPORTED_LANGUAGES else "en"},
         "membership": {
             "plan": membership_type, "isPremium": premium_status,
             "status": "active" if premium_status else "inactive",
@@ -196,6 +198,7 @@ def fetch_marketplace_page(connection: Connection[Any], user_id: int, limit: int
         l.is_favorite, l.is_nearby, (mf.user_id IS NOT NULL) AS viewer_is_favorite
         FROM marketplace_listings l LEFT JOIN marketplace_favorites mf
           ON mf.listing_id = l.id AND mf.user_id = %s
+        WHERE l.user_id IS NOT NULL
         ORDER BY l.created_at DESC, l.id DESC LIMIT %s OFFSET %s""", (user_id, limit + 1, offset))
     return {"items": [parse_listing(row) for row in rows[:limit]], "hasMore": len(rows) > limit}
 

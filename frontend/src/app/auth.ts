@@ -11,7 +11,7 @@ export function hasAuthToken() {
   return Boolean(getAuthToken());
 }
 
-/** Returns the email used by the backend to identify the active user. */
+/** Returns the email retained locally for account display and data checks. */
 export function getAuthUserEmail() {
   return localStorage.getItem(AUTH_USER_EMAIL_STORAGE_KEY);
 }

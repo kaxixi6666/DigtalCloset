@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Header
 from pydantic import BaseModel
 
 from app.db import get_db
@@ -44,6 +44,14 @@ def login(payload: AuthPayload) -> dict[str, Any]:
     """Authenticate a user with email and password."""
     with get_db() as connection:
         return auth_service.login_user(connection, payload.email, payload.password)
+
+
+@router.post("/logout")
+def logout(authorization: str | None = Header(default=None)) -> dict[str, bool]:
+    """Revoke the current session token."""
+    with get_db() as connection:
+        auth_service.revoke_session(connection, authorization)
+    return {"ok": True}
 
 
 @router.post("/register")

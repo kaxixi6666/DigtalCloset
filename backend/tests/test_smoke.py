@@ -262,6 +262,13 @@ class BackendSmokeTests(unittest.TestCase):
         def fake_fetch_one(_connection, query, params=()):
             normalized = " ".join(query.lower().split())
 
+            if "select count(*) as owned_count from closet_items" in normalized:
+                user_id, item_ids = params
+                return {"owned_count": sum(
+                    item_id in self.db.items_by_id and self.db.items_by_id[item_id]["user_id"] == user_id
+                    for item_id in item_ids
+                )}
+
             if "select membership_type, membership_expires_at from users where id = %s" in normalized:
                 user = next((user for user in self.db.users_by_email.values() if user["id"] == params[0]), None)
                 return None if user is None else {
@@ -272,12 +279,8 @@ class BackendSmokeTests(unittest.TestCase):
             if "select count(*)" in normalized and "from closet_items where user_id = %s" in normalized:
                 return {"item_count": sum(item["user_id"] == params[0] for item in self.db.items_by_id.values())}
 
-            if "select id, username, email" in normalized and "from users where email = %s and password = %s" in normalized:
-                email, password = params
-                user = self.db.users_by_email.get(email)
-                if user and user["password"] == password:
-                    return {key: user[key] for key in ("id", "username", "email", "avatar_url", "gender", "birthday", "address")}
-                return None
+            if ", password from users where email = %s" in normalized:
+                return self.db.users_by_email.get(params[0])
 
             if "select id from users where email = %s" in normalized:
                 email = params[0]
@@ -394,6 +397,11 @@ class BackendSmokeTests(unittest.TestCase):
 
         def fake_execute(_connection, query, params=()):
             normalized = " ".join(query.lower().split())
+
+            if "update users set password =" in normalized:
+                digest, owner = params
+                next(u for u in self.db.users_by_email.values() if u["id"] == owner)["password"] = digest
+                return
 
             if "insert into closet_items" in normalized:
                 (
@@ -674,7 +682,7 @@ class BackendSmokeTests(unittest.TestCase):
                 require_user=fake_require_user,
                 fetch_one=fake_fetch_one,
                 execute=fake_execute,
-                uuid4=fake_uuid4,
+                token_urlsafe=lambda _size: "test-session-token",
                 randbelow=lambda _upper_bound: 123456,
             )
         )
@@ -860,7 +868,7 @@ class BackendSmokeTests(unittest.TestCase):
 
         with self.subTest("backend fetch no longer returns it"):
             with self.assertRaises(backend_main.HTTPException) as error:
-                backend_main.get_item(created_item["id"])
+                backend_main.get_item(created_item["id"], "maya@example.com")
             self.assertEqual(error.exception.status_code, 404)
             self.assertEqual(error.exception.detail, "Item not found")
 
@@ -1303,6 +1311,32 @@ class BackendSmokeTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 502)
         self.assertEqual(error.exception.detail, "Unable to send verification email")
 
+    def test_legacy_password_upgrades_only_on_success(self):
+        from secrets import token_urlsafe
+        user = self.db.users_by_email["maya@example.com"]
+        password = token_urlsafe()
+        user["password"] = password
+        with self.assertRaises(auth_service.HTTPException) as error:
+            auth_service.login_user(None, user["email"], token_urlsafe())
+        self.assertEqual(error.exception.status_code, 401)
+        self.assertTrue(user["password"] == password)
+        auth_service.login_user(None, user["email"], password)
+        self.assertFalse(user["password"] == password)
+        self.assertTrue(auth_service.verify_password(password, user["password"]))
+        self.assertFalse(auth_service.verify_password(user["password"], user["password"]))
+
+    def test_registration_salts_each_password(self):
+        from secrets import token_urlsafe
+        password = token_urlsafe()
+        stored = []
+        for email in ("one@example.invalid", "two@example.invalid"):
+            auth_service.register_user(None, None, email, password)
+            stored.append(self.db.users_by_email[email]["password"])
+        self.assertFalse(stored[0] == stored[1])
+        for digest in stored:
+            self.assertTrue(auth_service.verify_password(password, digest))
+            self.assertFalse(auth_service.verify_password(token_urlsafe(), digest))
+
     def test_login_verification_code_flow_supports_email_and_phone_without_changing_password_login(self):
         with self.subTest("email login with verification code"):
             send_response = auth_router_module.send_login_code(
@@ -1378,7 +1412,8 @@ class PerformanceRegressionTests(unittest.TestCase):
         user = {"id": 7, "username": "Maya", "email": "maya@example.com", "avatar_url": "https://example.com/avatar.jpg"}
         self.assertEqual(avatar_reference(user), user["avatar_url"])
         user["avatar_url"] = "data:image/png;base64,aGVsbG8="
-        self.assertEqual(auth_service.build_auth_response(user)["avatarUrl"], avatar_reference(user))
+        with patch.object(auth_service, "execute"):
+            self.assertEqual(auth_service.build_auth_response(object(), user)["avatarUrl"], avatar_reference(user))
         self.assertNotIn("base64", profile_service.serialize_profile_user(user)["avatarUrl"])
         user["avatar_url"] = None
         self.assertIsNone(avatar_reference(user))
@@ -1395,21 +1430,21 @@ class PerformanceRegressionTests(unittest.TestCase):
         def read(_connection, query, params):
             return {"avatar_url": avatar} if params == (1, version) else None
 
-        with patch.object(profile_router_module, "get_db", connection), patch.object(profile_router_module, "fetch_one", side_effect=read):
-            response = profile_router_module.get_profile_avatar(1, version, None)
+        with patch.object(profile_router_module, "get_db", connection), patch.object(profile_router_module, "fetch_one", side_effect=read), patch.object(auth_service, "require_user", return_value={"id": 1}):
+            response = profile_router_module.get_profile_avatar(1, version, None, "Bearer test")
             self.assertEqual(response.body, b"hello")
             self.assertEqual(response.media_type, "image/png")
-            self.assertIn("immutable", response.headers["cache-control"])
-            cached = profile_router_module.get_profile_avatar(1, version, response.headers["etag"])
+            self.assertEqual(response.headers["cache-control"], "private, no-store")
+            cached = profile_router_module.get_profile_avatar(1, version, response.headers["etag"], "Bearer test")
             self.assertEqual(cached.status_code, 304)
             self.assertEqual(cached.body, b"")
             for invalid in ["wrong", "0" * 32]:
                 with self.assertRaises(backend_main.HTTPException) as error:
-                    profile_router_module.get_profile_avatar(1, invalid, None)
+                    profile_router_module.get_profile_avatar(1, invalid, None, "Bearer test")
                 self.assertEqual(error.exception.status_code, 404)
             with patch.object(profile_router_module, "fetch_one", return_value={"avatar_url": "data:image/svg+xml;base64,aGVsbG8="}):
                 with self.assertRaises(backend_main.HTTPException):
-                    profile_router_module.get_profile_avatar(1, version, None)
+                    profile_router_module.get_profile_avatar(1, version, None, "Bearer test")
 
 
 class AuthenticationTargetValidationTests(unittest.TestCase):
@@ -1426,6 +1461,18 @@ class AuthenticationTargetValidationTests(unittest.TestCase):
 
 
 class LightweightDataTests(unittest.TestCase):
+    def test_disabled_language_is_not_written_or_returned(self):
+        from app.services import bootstrap_service
+        with patch.object(settings_service, "execute") as write:
+            with self.assertRaises(settings_service.HTTPException) as error:
+                settings_service.update_language(object(), 4, "th")
+            self.assertEqual(error.exception.status_code, 400)
+            write.assert_not_called()
+        counts = {"total_items": 0, "listings": 0, "favorites": 0, "language": "th"}
+        user = {"id": 4, "username": "Demo", "email": "demo@example.invalid", "avatar_url": None}
+        with patch.object(bootstrap_service, "fetch_one", return_value=counts):
+            self.assertEqual(bootstrap_service.fetch_profile_summary(object(), user)["settings"]["language"], "en")
+
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "Pillow not installed")
     def test_thumbnail_is_resized_and_original_route_keeps_full_resolution(self):
         from io import BytesIO
@@ -1514,3 +1561,75 @@ class LightweightDataTests(unittest.TestCase):
         with patch.object(item_service, "fetch_one", return_value=current), patch.object(item_service, "execute") as execute_mock:
             item_service.update_item(object(), 4, "item1", payload)
         self.assertEqual(execute_mock.call_args_list[0].args[2][3], image)
+
+
+class SessionSecurityTests(unittest.TestCase):
+    def test_missing_or_forged_identity_never_reaches_database(self):
+        with patch.object(auth_service, "fetch_one") as read:
+            for header in (None, "maya@example.com", "Bearer ", "Basic abc"):
+                with self.assertRaises(backend_main.HTTPException) as error:
+                    auth_service.require_user(object(), header)
+                self.assertEqual(error.exception.status_code, 401)
+        read.assert_not_called()
+
+    def test_token_digest_and_expiry_are_checked(self):
+        from hashlib import sha256
+        with patch.object(auth_service, "fetch_one", return_value={"id": 2, "email": "second@example.test"}) as read:
+            user = auth_service.require_user(object(), "Bearer opaque-session")
+        self.assertEqual(user["id"], 2)
+        query, params = read.call_args.args[1:]
+        self.assertIn("auth_sessions", query)
+        self.assertIn("expires_at > %s", query)
+        self.assertEqual(params[0], sha256(b"opaque-session").hexdigest())
+
+        with patch.object(auth_service, "fetch_one", return_value=None):
+            with self.assertRaises(backend_main.HTTPException) as error:
+                auth_service.require_user(object(), "Bearer expired-session")
+            self.assertEqual(error.exception.status_code, 401)
+
+    def test_logout_revokes_only_the_presented_session(self):
+        from hashlib import sha256
+        with patch.object(auth_service, "fetch_one", return_value={"id": 2}), patch.object(auth_service, "execute") as write:
+            auth_service.revoke_session(object(), "Bearer opaque-session")
+        self.assertEqual(write.call_args.args[2], (sha256(b"opaque-session").hexdigest(),))
+        self.assertIn("DELETE FROM auth_sessions", write.call_args.args[1])
+
+    def test_item_detail_is_scoped_to_verified_owner(self):
+        with patch.object(item_service, "fetch_one", return_value=None) as read:
+            with self.assertRaises(backend_main.HTTPException) as error:
+                item_service.get_item_by_id(object(), 2, "private-item")
+        self.assertEqual(error.exception.status_code, 404)
+        self.assertEqual(read.call_args.args[2], ("private-item", 2))
+        self.assertIn("user_id = %s", read.call_args.args[1])
+
+    def test_outfit_cannot_attach_another_users_item(self):
+        with patch.object(outfit_service, "fetch_one", return_value={"owned_count": 0}), patch.object(outfit_service, "execute") as write:
+            with self.assertRaises(backend_main.HTTPException) as error:
+                outfit_service.create_outfit(object(), 2, "Private", ["other-users-item"])
+        self.assertEqual(error.exception.status_code, 404)
+        write.assert_not_called()
+
+    def test_cross_user_avatar_is_denied_before_image_read(self):
+        @contextmanager
+        def connection():
+            yield object()
+        with patch.object(profile_router_module, "get_db", connection), patch.object(auth_service, "require_user", return_value={"id": 2}), patch.object(profile_router_module, "fetch_one") as read:
+            with self.assertRaises(backend_main.HTTPException) as error:
+                profile_router_module.get_profile_avatar(1, "a" * 32, None, "Bearer session")
+        self.assertEqual(error.exception.status_code, 404)
+        read.assert_not_called()
+
+class StartupSecurityTests(unittest.TestCase):
+    def test_bootstrap_is_schema_only_even_on_restart(self):
+        from app import init_db
+        with patch.object(init_db, "get_db"), patch.object(init_db, "execute") as run:
+            init_db.init_db()
+            init_db.init_db()
+        self.assertTrue(run.called)
+        for call in run.call_args_list:
+            self.assertIn(call.args[1].strip().split()[0].upper(), {"CREATE", "ALTER"})
+
+    def test_membership_exposes_only_read_access(self):
+        from app.routers.membership import router
+        self.assertEqual({(r.path, method) for r in router.routes for method in r.methods},
+                         {("/api/membership/me", "GET")})

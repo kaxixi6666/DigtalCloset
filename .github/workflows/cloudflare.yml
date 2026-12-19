@@ -1,0 +1,63 @@
+name: Cloudflare staging
+
+on:
+  push:
+    branches: [migration/cloudflare, codex/cloudflare-migration]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  gate:
+    uses: ./.github/workflows/quality-gate.yml
+    permissions:
+      contents: read
+      issues: read
+    with:
+      release: true
+
+  staging:
+    needs: gate
+    if: >-
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/migration/cloudflare'))
+      && vars.CLOUDFLARE_STAGING_READY == 'true'
+    runs-on: ubuntu-latest
+    environment: cloudflare-staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: astral-sh/setup-uv@v6
+      - run: npm ci && npm run build
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: ''
+          VITE_NATIVE_API_BASE_URL: ''
+          VITE_DEPLOY_BASE: /
+      - run: uv sync --locked
+        working-directory: cloudflare
+      - name: Apply additive migrations to staging D1
+        working-directory: cloudflare
+        run: |
+          uv run pywrangler d1 execute digitalcloset-staging --remote --yes --file migrations/0002_pending_images.sql
+          uv run pywrangler d1 execute digitalcloset-staging --remote --yes --file migrations/0003_stylist.sql
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Deploy staging with AI only on verified Workers Free
+        run: |
+          python scripts/staging_config.py
+          uv run pywrangler deploy --config wrangler.staging.generated.jsonc
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

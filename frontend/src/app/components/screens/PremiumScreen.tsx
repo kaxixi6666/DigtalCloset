@@ -9,7 +9,7 @@ const localeByLanguage = {
   en: "en-US",
   zh: "zh-CN",
   ja: "ja-JP",
-  th: "th-TH",
+  // th: "th-TH",
 } as const;
 
 /** Renders membership status, limits, and upgrade options. */
@@ -44,7 +44,7 @@ export function PremiumScreen() {
     membership?.plan === "quarterly" ? t("premiumQuarterlyPlan") : membership?.plan === "yearly" ? t("premiumYearlyPlan") : membership?.plan ?? "";
 
   return (
-    <div className="min-h-full bg-[#f7f4ef] px-4 pb-10 pt-6">
+    <div className="compact-page min-h-full bg-[#f7f4ef] px-4 pb-10 pt-6">
       <div className="flex items-center gap-3 mb-6">
         <button
           type="button"

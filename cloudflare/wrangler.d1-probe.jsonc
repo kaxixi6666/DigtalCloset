@@ -1,0 +1,16 @@
+{
+  "main": "src/main.py",
+  "compatibility_date": "2026-12-09",
+  "compatibility_flags": [
+    "python_workers"
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "digitalcloset-staging",
+      "migrations_dir": "migrations",
+      "database_id": "e5a7ca1e-5e31-43e1-ad6d-d6399102e8be"
+    }
+  ],
+  "name": "digitalcloset-d1-probe"
+}

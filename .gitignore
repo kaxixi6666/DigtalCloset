@@ -17,7 +17,16 @@ __pycache__/
 *.db
 
 venv/
+.venv/
 .env
+.dev.vars*
+!cloudflare/.dev.vars.example
+.wrangler/
+cloudflare/python_modules/
+cloudflare/.venv-workers/
+backups/
+*.dump
+*.backup
 
 # ======================
 # Logs
@@ -40,4 +49,8 @@ venv/
 # Misc
 # ======================
 coverage/
+frontend/.lighthouseci/
+frontend/test-results/
+frontend/playwright-report/
 .cache/
+/cloudflare/wrangler.staging.generated.jsonc

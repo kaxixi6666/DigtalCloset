@@ -2,7 +2,8 @@
 
 ## Top Level
 - `frontend/`: frontend application
-- `backend/`: Python API and database
+- `cloudflare/` — staging Worker, D1 migrations and R2 bindings
+- `backend/` — legacy FastAPI and PostgreSQL
 - `docs/`: project memory and technical notes
 - `guidelines/`: imported reference material
 
@@ -16,7 +17,14 @@
 - `frontend/src/app/i18n.tsx`
 - `frontend/src/app/types.ts`
 
+### Data and media
+- [Currency conversion](../frontend/src/app/currency.ts)
+- [Session storage](../frontend/src/app/auth.ts)
+- [Image compression](../frontend/src/app/components/items/item-image.ts) and [authenticated rendering](../frontend/src/app/components/items/ProtectedImage.tsx)
+
 ### Layout
+- [Browser breakpoints and layout rules](../frontend/src/styles/workspace.css)
+- [Desktop add-item drawer](../frontend/src/app/components/screens/AddItemDrawer.tsx) reuses the standalone form.
 - `frontend/src/app/components/Root.tsx`
 - `frontend/src/app/components/BottomNav.tsx`
 
@@ -33,13 +41,24 @@
 - `frontend/src/app/components/screens/LoginScreen.tsx`
 - `frontend/src/app/components/screens/RegisterScreen.tsx`
 
-## Backend Code Map
-- `backend/main.py`: current single-file backend implementation
+## Cloudflare and verification
+- [Worker dependencies](../cloudflare/pyproject.toml) · [Python lock](../cloudflare/uv.lock) · [Frontend lock](../frontend/package-lock.json)
+- [AI Stylist deployment check](../cloudflare/scripts/staging_config.py) · [Quota and picks schema](../cloudflare/migrations/0003_stylist.sql) · [Isolation and quota tests](../cloudflare/tests/test_stylist.py)
+- [Android configuration](../frontend/capacitor.config.json) · [Android SDK versions](../frontend/android/variables.gradle)
+- [Request routing, ASGI and API](../cloudflare/src/main.py) · [Password hashing](../cloudflare/src/security.py)
+- [Bindings and assets](../cloudflare/wrangler.jsonc) · [D1 migrations](../cloudflare/migrations/) · [Worker tests](../cloudflare/tests/)
+- [Browser sessions and closet tests](../frontend/e2e/session.spec.ts) · [Lighthouse budgets](../frontend/lighthouserc.cjs)
+- [CI](../.github/workflows/ci.yml) · [Quality gate](../.github/workflows/quality-gate.yml) · [Staging deployment](../.github/workflows/cloudflare.yml)
+- [Bug triage](../BUG_POLICY.md) · [Private security reports](../SECURITY.md) · [Migration status](cloudflare-migration.md)
+
+## Legacy backend
+- `backend/main.py`: application entry point
 - `backend/requirements.txt`: backend dependencies
-- `backend/app/`: placeholder for future modular structure
+- `backend/app/`: routers, services, db.py and init_db.py
 - `docker-compose.yml`: local PostgreSQL, backend, and frontend services
 
 ## Documentation Map
+- [Product scope](../PRODUCT.md) · [System architecture](../TECHNICAL.md) · [Deployment boundaries](cloudflare-migration.md)
 - `docs/PROJECT.md`: project overview and architecture
 - `docs/TASK.md`: active memory and current work state
 - `docs/api.md`: API index

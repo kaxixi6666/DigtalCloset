@@ -13,8 +13,10 @@ import {
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useAppData } from "../../app-data";
+import { ProtectedImage } from "../items/ProtectedImage";
 import { useI18n } from "../../i18n";
 import { clearAuthSession } from "../../auth";
+import { api } from "../../api";
 import { displayProfileName } from "./profile-name";
 
 type ProfileMenuItem = {
@@ -96,13 +98,17 @@ export function ProfileScreen() {
     { key: "help-support", label: t("helpSupport"), icon: HelpCircle, onClick: () => handleComingSoon(t("helpSupport")) },
   ]);
 
-  function handleLogout() {
-    clearAuthSession();
-    navigate("/login");
+  async function handleLogout() {
+    try {
+      await api.logout();
+    } finally {
+      clearAuthSession();
+      navigate("/login");
+    }
   }
 
   return (
-    <div className="min-h-full bg-[#f7f4ef] px-4 pb-10 pt-6">
+    <div className="profile-layout min-h-full bg-[#f7f4ef] px-4 pb-10 pt-6">
       <div className="rounded-[26px] bg-white p-6 shadow-[0_14px_36px_rgba(43,37,28,0.06)]">
         <div className="flex flex-col items-center">
           <button
@@ -112,7 +118,7 @@ export function ProfileScreen() {
             className="relative flex h-24 w-24 items-center justify-center overflow-visible rounded-full bg-[#dce7f2] text-3xl font-bold text-stone-900"
           >
             {avatarImage ? (
-              <img src={avatarImage} alt={profileName} className="h-full w-full rounded-full object-cover" />
+              <ProtectedImage src={avatarImage} alt={profileName} className="h-full w-full rounded-full object-cover" />
             ) : (
               profileInitial
             )}

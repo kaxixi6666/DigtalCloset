@@ -5,9 +5,12 @@ import re
 import smtplib
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from hashlib import pbkdf2_hmac, sha256
+from hmac import compare_digest
+from secrets import token_bytes
+from secrets import token_urlsafe
 from secrets import randbelow
 from typing import Any
-from uuid import uuid4
 
 from fastapi import HTTPException
 from psycopg import Connection
@@ -144,14 +147,20 @@ def resolve_verification_target(
     raise HTTPException(status_code=400, detail="Invalid verification type")
 
 
-def build_auth_response(user: dict[str, Any]) -> dict[str, Any]:
-    """Build the authentication response with a new client token."""
+def build_auth_response(connection: Connection[Any], user: dict[str, Any]) -> dict[str, Any]:
+    """Issue a verifiable session token; only its digest is stored."""
+    token = token_urlsafe(32)
+    execute(
+        connection,
+        "INSERT INTO auth_sessions (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
+        (sha256(token.encode()).hexdigest(), user["id"], datetime.now(timezone.utc) + timedelta(days=30)),
+    )
     return {
         "id": user["id"],
         "username": user["username"],
         "email": user["email"],
         "avatarUrl": avatar_reference(user),
-        "token": uuid4().hex,
+        "token": token,
     }
 
 
@@ -197,15 +206,13 @@ def issue_verification_code(
             try:
                 send_verification_email(target, code, purpose)
             except Exception as error:
-                print(f"[auth] failed to send {purpose} verification email to {target}: {error}")
+                print(f"[auth] failed to send {purpose} verification email: {type(error).__name__}")
                 raise HTTPException(status_code=502, detail="Unable to send verification email") from error
             return {"ok": True, "expiresIn": VERIFICATION_CODE_TTL_SECONDS, "delivery": "smtp"}
 
-        print(f"[auth] mock {purpose} verification code for email {target}: {code}")
         return {"ok": True, "expiresIn": VERIFICATION_CODE_TTL_SECONDS, "delivery": "log"}
 
     else:
-        print(f"[auth] mock {purpose} verification code for phone {target}: {code}")
         return {"ok": True, "expiresIn": VERIFICATION_CODE_TTL_SECONDS, "delivery": "mock"}
 
 
@@ -240,40 +247,61 @@ def consume_verification_code(
     return verification
 
 
-def resolve_user(connection: Connection[Any], email: str | None) -> dict[str, Any] | None:
-    """Look up a user by normalized email, returning null for empty input."""
-    if not email:
-        return None
-
-    normalized_email = email.strip().lower()
-    if not normalized_email:
-        return None
-
-    return fetch_one(
+def require_user(connection: Connection[Any], authorization: str | None) -> dict[str, Any]:
+    """Resolve identity only from an unexpired bearer token."""
+    scheme, separator, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not separator or not token or len(token) > 256:
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    user = fetch_one(
         connection,
-        f"SELECT {USER_COLUMNS} FROM users WHERE email = %s",
-        (normalized_email,),
+        f"""SELECT {USER_COLUMNS} FROM users WHERE id = (
+        SELECT user_id FROM auth_sessions WHERE token_hash = %s AND expires_at > %s)""",
+        (sha256(token.encode()).hexdigest(), datetime.now(timezone.utc)),
     )
-
-
-def require_user(connection: Connection[Any], email: str | None) -> dict[str, Any]:
-    """Return a resolved user or raise an unauthorized API error."""
-    user = resolve_user(connection, email)
     if not user:
-        raise HTTPException(status_code=401, detail="User not found")
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
     return user
 
 
-def login_user(connection: Connection[Any], email: str, password: str) -> dict[str, Any]:
-    """Authenticate a user with exact email and password values."""
-    user = fetch_one(
-        connection,
-        f"SELECT {USER_COLUMNS} FROM users WHERE email = %s AND password = %s",
-        (email, password),
+def revoke_session(connection: Connection[Any], authorization: str | None) -> None:
+    """Delete only the presented, verified session."""
+    require_user(connection, authorization)
+    token = authorization.partition(" ")[2]
+    execute(connection, "DELETE FROM auth_sessions WHERE token_hash = %s", (sha256(token.encode()).hexdigest(),))
+
+
+PASSWORD_PREFIX = "pbkdf2_sha256$600000$"
+
+
+def hash_password(password: str) -> str:
+    salt = token_bytes(16)
+    digest = pbkdf2_hmac("sha256", password.encode(), salt, 600_000)
+    return f"{PASSWORD_PREFIX}{salt.hex()}${digest.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    if not stored.startswith("pbkdf2_sha256$"):
+        # Legacy rows are upgraded only after successful authentication.
+        return compare_digest(password.encode(), stored.encode())
+    if not stored.startswith(PASSWORD_PREFIX):
+        return False
+    try:
+        salt, digest = map(bytes.fromhex, stored[len(PASSWORD_PREFIX):].split("$"))
+    except ValueError:
+        return False
+    return len(salt) == 16 and len(digest) == 32 and compare_digest(
+        pbkdf2_hmac("sha256", password.encode(), salt, 600_000), digest
     )
-    if not user:
+
+
+def login_user(connection: Connection[Any], email: str, password: str) -> dict[str, Any]:
+    user = fetch_one(connection, f"SELECT {USER_COLUMNS}, password FROM users WHERE email = %s FOR UPDATE", (email,))
+    if not user or not verify_password(password, user["password"]):
         raise HTTPException(status_code=401, detail="Invalid credentials")
-    return build_auth_response(user)
+    if not user["password"].startswith(PASSWORD_PREFIX):
+        execute(connection, "UPDATE users SET password = %s WHERE id = %s",
+                (hash_password(password), user["id"]))
+    return build_auth_response(connection, user)
 
 
 def register_user(
@@ -283,6 +311,8 @@ def register_user(
     password: str,
 ) -> dict[str, Any]:
     """Create a user and default settings row for an unused email address."""
+    if not password.strip():
+        raise HTTPException(status_code=400, detail="Password is required")
     resolved_username = username or email.split("@")[0]
     existing = fetch_one(connection, "SELECT id FROM users WHERE email = %s", (email,))
     if existing:
@@ -294,7 +324,7 @@ def register_user(
         VALUES (%s, %s, %s)
         RETURNING id, username, email, avatar_url
         """,
-        (resolved_username, email, password),
+        (resolved_username, email, hash_password(password)),
     )
     execute(connection, "INSERT INTO settings (id, language) VALUES (%s, %s)", (user["id"], "en"))
     return {
@@ -391,4 +421,4 @@ def login_user_with_code(
 
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
-    return build_auth_response(user)
+    return build_auth_response(connection, user)

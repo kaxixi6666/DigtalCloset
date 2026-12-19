@@ -16,9 +16,9 @@ router = APIRouter(prefix="/api/data")
 
 
 @router.get("/summary")
-def summary(x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+def summary(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
+        user = require_user(connection, authorization)
         return fetch_profile_summary(connection, user)
 
 
@@ -26,10 +26,10 @@ def summary(x_closet_user_email: str | None = Header(default=None)) -> dict[str,
 def closet_page(
     limit: int = Query(default=30, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    x_closet_user_email: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
     with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
+        user = require_user(connection, authorization)
         return fetch_closet_page(connection, user["id"], limit, offset)
 
 
@@ -37,22 +37,22 @@ def closet_page(
 def marketplace_page(
     limit: int = Query(default=30, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    x_closet_user_email: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
     with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
+        user = require_user(connection, authorization)
         return fetch_marketplace_page(connection, user["id"], limit, offset)
 
 
 @router.get("/outfits")
-def outfits(x_closet_user_email: str | None = Header(default=None)) -> list[dict[str, Any]]:
+def outfits(authorization: str | None = Header(default=None)) -> list[dict[str, Any]]:
     with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
+        user = require_user(connection, authorization)
         return fetch_outfits(connection, user["id"])
 
 
 @router.get("/messages")
-def messages(x_closet_user_email: str | None = Header(default=None)) -> list[dict[str, Any]]:
+def messages(authorization: str | None = Header(default=None)) -> list[dict[str, Any]]:
     with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
+        user = require_user(connection, authorization)
         return fetch_messages(connection, user["id"])

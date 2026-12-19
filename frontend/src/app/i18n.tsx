@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-export type SupportedLanguage = "en" | "zh" | "ja" | "th";
+import type { SupportedLanguage } from "./types";
+export type { SupportedLanguage } from "./types";
 
 type TranslationParams = Record<string, string | number>;
 
@@ -136,11 +137,24 @@ const resources = {
     seller: "Seller",
     imageDetails: "Image Details",
     messageBoard: "Message Board",
+    pageLoadError: "Page failed to load. Please refresh and try again.",
+    refreshPage: "Refresh page",
+    messagesLoadError: "Could not load messages.",
     noMessagesYet: "No messages yet",
     leaveMessage: "Leave a message for this item",
     favoritesTitle: "Favorites",
     noFavoritesYet: "No favorites yet",
     chatTitle: "Chat",
+    aiToday: "What should I wear today?",
+    aiDate: "Suggest a date outfit",
+    aiAnalyze: "Which items could I wear more?",
+    aiShop: "What should I buy next?",
+    aiNotice: "Cloudflare AI uses your question and clothing attributes. No photos. Avoid personal details. Up to 10 requests per day.",
+    aiLimit: "Free daily limit reached. Try again after 09:00 Japan time.",
+    aiOffline: "Free AI is unavailable. Your draft is preserved.",
+    aiPrivacy: "Remove personal details, contact information and links.",
+    aiSaved: "Saved",
+    aiSaveError: "Could not save this outfit.",
     typeMessage: "Type a message",
     send: "Send",
     profileTitle: "Profile",
@@ -222,7 +236,7 @@ const resources = {
     languageZh: "中文",
     languageEn: "English",
     languageJa: "日本語",
-    languageTh: "ไทย",
+    // languageTh: "ไทย",
     "auth.login": "Login",
     "auth.accountLoadFailed": "Unable to load your account. Please retry.",
     "auth.retryAccountLoad": "Retry",
@@ -412,11 +426,24 @@ const resources = {
     seller: "卖家",
     imageDetails: "图片详情",
     messageBoard: "留言板",
+    pageLoadError: "页面加载失败，请刷新后重试。",
+    refreshPage: "刷新页面",
+    messagesLoadError: "留言加载失败。",
     noMessagesYet: "还没有留言",
     leaveMessage: "给这个单品留言",
     favoritesTitle: "收藏",
     noFavoritesYet: "还没有收藏",
     chatTitle: "聊天",
+    aiToday: "今天穿什么？",
+    aiDate: "推荐一套约会穿搭",
+    aiAnalyze: "哪些衣物可以多穿？",
+    aiShop: "下一件适合买什么？",
+    aiNotice: "Cloudflare AI 会处理本次提问和衣物属性，不发送照片。请勿输入个人信息。每天最多 10 次。",
+    aiLimit: "今日免费额度已用完，请在日本时间上午 9 点重置后再试。",
+    aiOffline: "免费 AI 暂不可用，已保留输入内容。",
+    aiPrivacy: "请移除个人信息、联系方式和链接。",
+    aiSaved: "已保存",
+    aiSaveError: "搭配保存失败。",
     typeMessage: "输入消息",
     send: "发送",
     profileTitle: "个人中心",
@@ -498,7 +525,7 @@ const resources = {
     languageZh: "中文",
     languageEn: "English",
     languageJa: "日本語",
-    languageTh: "ไทย",
+    // languageTh: "ไทย",
     "auth.login": "登录",
     "auth.register": "注册",
     "auth.email": "邮箱",
@@ -688,11 +715,24 @@ const resources = {
     seller: "出品者",
     imageDetails: "画像詳細",
     messageBoard: "掲示板",
+    pageLoadError: "ページを読み込めませんでした。再読み込みしてください。",
+    refreshPage: "ページを再読み込み",
+    messagesLoadError: "メッセージを読み込めませんでした。",
     noMessagesYet: "まだメッセージはありません",
     leaveMessage: "この商品にメッセージを残す",
     favoritesTitle: "お気に入り",
     noFavoritesYet: "お気に入りはまだありません",
     chatTitle: "チャット",
+    aiToday: "今日は何を着る？",
+    aiDate: "デートのコーデを提案して",
+    aiAnalyze: "もっと活用できる服は？",
+    aiShop: "次に買い足すなら？",
+    aiNotice: "Cloudflare AI に今回の質問と服の特徴を送信します。写真は送りません。個人情報は入力しないでください。1日最大10回。",
+    aiLimit: "本日の無料枠を使い切りました。日本時間の午前9時にリセットされます。",
+    aiOffline: "無料AIは現在利用できません。入力内容は残っています。",
+    aiPrivacy: "個人情報、連絡先、リンクを削除してください。",
+    aiSaved: "保存済み",
+    aiSaveError: "コーデを保存できませんでした。",
     typeMessage: "メッセージを入力",
     send: "送信",
     profileTitle: "プロフィール",
@@ -774,7 +814,7 @@ const resources = {
     languageZh: "中文",
     languageEn: "English",
     languageJa: "日本語",
-    languageTh: "ไทย",
+    // languageTh: "ไทย",
     "auth.login": "ログイン",
     "auth.register": "登録",
     "auth.email": "メールアドレス",
@@ -835,6 +875,7 @@ const resources = {
     autumn: "秋",
     winter: "冬",
   },
+  /* Thai translations retained for possible reactivation.
   th: {
     navCloset: "ตู้เสื้อผ้า",
     navOutfit: "ลุค",
@@ -964,6 +1005,9 @@ const resources = {
     seller: "ผู้ขาย",
     imageDetails: "รายละเอียดรูปภาพ",
     messageBoard: "กระดานข้อความ",
+    pageLoadError: "โหลดหน้าไม่สำเร็จ กรุณารีเฟรชแล้วลองอีกครั้ง",
+    refreshPage: "รีเฟรชหน้า",
+    messagesLoadError: "โหลดข้อความไม่สำเร็จ",
     noMessagesYet: "ยังไม่มีข้อความ",
     leaveMessage: "ฝากข้อความเกี่ยวกับสินค้านี้",
     favoritesTitle: "รายการโปรด",
@@ -1111,6 +1155,7 @@ const resources = {
     autumn: "ฤดูใบไม้ร่วง",
     winter: "ฤดูหนาว",
   },
+  */
 } as const;
 
 type TranslationKey = keyof typeof resources.en;
@@ -1120,11 +1165,11 @@ function resolveSystemLanguage(): SupportedLanguage {
   const locales = navigator.languages && navigator.languages.length > 0 ? navigator.languages : [navigator.language];
   const match = locales
     .map((locale) => locale.toLowerCase())
-    .find((locale) => locale.startsWith("zh") || locale.startsWith("ja") || locale.startsWith("th") || locale.startsWith("en"));
+    .find((locale) => locale.startsWith("zh") || locale.startsWith("ja") || locale.startsWith("en"));
 
   if (match?.startsWith("zh")) return "zh";
   if (match?.startsWith("ja")) return "ja";
-  if (match?.startsWith("th")) return "th";
+  // if (match?.startsWith("th")) return "th";
   return "en";
 }
 
@@ -1150,7 +1195,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<SupportedLanguage>(() => {
     const saved = localStorage.getItem(STORAGE_KEY) as SupportedLanguage | null;
     // Ignore unsupported persisted values so older storage cannot break resources lookup.
-    if (saved === "en" || saved === "zh" || saved === "ja" || saved === "th") return saved;
+    if (saved === "en" || saved === "zh" || saved === "ja") return saved;
     return resolveSystemLanguage();
   });
 

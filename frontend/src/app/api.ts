@@ -1,5 +1,6 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
-import { getAuthUserEmail } from "./auth";
+import { clearAuthSession, getAuthToken } from "./auth";
+import { dataUrlToCompressedImage } from "./components/items/item-image";
 import type {
   BootstrapResponse,
   ChatMessage,
@@ -42,11 +43,18 @@ function resolveAvatarUrls<T>(data: T): T {
   return data;
 }
 
-function formatErrorData(data: unknown) {
+function formatErrorData(data: unknown): string {
   // HTML responses usually mean the frontend dev server handled an API URL.
   if (typeof data === "string") {
     if (data.trim().startsWith("<!DOCTYPE html") || data.trim().startsWith("<html")) {
       return "API request returned the frontend HTML. Check the API base URL or proxy configuration.";
+    }
+    // Browser fetch hands over raw text, so unwrap the API's {"detail": ...} body.
+    try {
+      const parsed: unknown = JSON.parse(data);
+      if (parsed && typeof parsed === "object" && "detail" in parsed) return formatErrorData(parsed);
+    } catch {
+      // Plain text errors are shown as they are.
     }
     return data;
   }
@@ -59,12 +67,20 @@ function formatErrorData(data: unknown) {
   return data ? JSON.stringify(data) : "";
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const userEmail = getAuthUserEmail();
+/** Sends an expired session back to sign-in instead of leaving the app stuck on a retry screen. */
+function endExpiredSession(status: number, path: string, token: string | null) {
+  // A late response from an old session must not sign out a newer one.
+  if (status !== 401 || !token || path.startsWith("/api/auth/") || getAuthToken() !== token) return;
+  clearAuthSession();
+  const base = import.meta.env.BASE_URL;
+  window.location.assign(`${base.startsWith(".") ? "/" : base}login`);
+}
+
+async function request<T>(path: string, init?: Omit<RequestInit, "headers">): Promise<T> {
+  const token = getAuthToken();
   const headers = {
     "Content-Type": "application/json",
-    ...(userEmail ? { "X-Closet-User-Email": userEmail } : {}),
-    ...(init?.headers ?? {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
   const url = buildUrl(path);
 
@@ -86,6 +102,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
 
     if (nativeResponse.status < 200 || nativeResponse.status >= 300) {
+      endExpiredSession(nativeResponse.status, path, token);
       const message = formatErrorData(nativeResponse.data);
       throw new Error(message || `${init?.method ?? "GET"} ${url} failed: ${nativeResponse.status}`);
     }
@@ -99,6 +116,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!response.ok) {
+    endExpiredSession(response.status, path, token);
     const message = await response.text();
     throw new Error(formatErrorData(message) || `${init?.method ?? "GET"} ${url} failed: ${response.status}`);
   }
@@ -106,8 +124,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return resolveAvatarUrls(await response.json() as T);
 }
 
+async function imageThumbnail(image: string | null | undefined): Promise<string | undefined> {
+  if (!image?.startsWith("data:")) return undefined;
+  try {
+    const thumbnail = await Promise.race([
+      dataUrlToCompressedImage(image, 320),
+      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 1500)),
+    ]);
+    return thumbnail && thumbnail.length < image.length && thumbnail.length < 400_000 ? thumbnail : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** API client methods for the backend routes used by the app. */
 export const api = {
+  logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
   bootstrap: () => request<BootstrapResponse>("/api/bootstrap"),
   summary: () => request<BootstrapResponse>("/api/data/summary", { cache: "no-store" }),
   closetPage: (offset: number, limit = 30) => request<{ items: ClosetItem[]; hasMore: boolean }>(`/api/data/closet?offset=${offset}&limit=${limit}`, { cache: "no-store" }),
@@ -115,7 +147,7 @@ export const api = {
   outfits: () => request<Outfit[]>("/api/data/outfits", { cache: "no-store" }),
   messages: () => request<ChatMessage[]>("/api/data/messages", { cache: "no-store" }),
   getItem: (itemId: string) => request<ClosetItem>(`/api/items/${itemId}`),
-  createItem: (payload: {
+  createItem: async (payload: {
     name: string;
     category: string;
     color: string;
@@ -127,9 +159,9 @@ export const api = {
   }) =>
     request<ClosetItem>("/api/items", {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, thumbnail: await imageThumbnail(payload.image) }),
     }),
-  updateItem: (
+  updateItem: async (
     itemId: string,
     payload: {
       name: string;
@@ -145,7 +177,7 @@ export const api = {
   ) =>
     request<ClosetItem>(`/api/items/${itemId}`, {
       method: "PUT",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, thumbnail: await imageThumbnail(payload.image) }),
     }),
   deleteItem: (itemId: string) =>
     request<{ ok: boolean }>(`/api/items/${itemId}`, {
@@ -185,6 +217,11 @@ export const api = {
     request<{ ok: boolean }>(`/api/outfits/${outfitId}`, {
       method: "DELETE",
     }),
+  askStylist: (text: string, language: SupportedLanguage) =>
+    request<{ messages: ChatMessage[] }>("/api/chat/stylist", {
+      method: "POST",
+      body: JSON.stringify({ text, language }),
+    }),
   sendMessage: (payload: { text: string; sender: "me" | "them" }) =>
     request<ChatMessage>("/api/chat/messages", {
       method: "POST",
@@ -195,10 +232,10 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ language }),
     }),
-  updateProfileAvatar: (payload: { avatarUrl: string | null }) =>
+  updateProfileAvatar: async (payload: { avatarUrl: string | null }) =>
     request<Pick<Profile, "id" | "username" | "email" | "avatarUrl" | "gender" | "birthday" | "address">>("/api/profile/avatar", {
       method: "PUT",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, thumbnail: await imageThumbnail(payload.avatarUrl) }),
     }),
   updateProfile: (payload: { username?: string; gender?: string; birthday?: string; address?: string }) =>
     request<Pick<Profile, "id" | "username" | "email" | "avatarUrl" | "gender" | "birthday" | "address">>("/api/profile", {

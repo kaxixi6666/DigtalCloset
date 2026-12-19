@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useAppData } from "../../app-data";
 import { useI18n, type SupportedLanguage } from "../../i18n";
 
-const languages: SupportedLanguage[] = ["ja", "zh", "en", "th"];
+const languages: SupportedLanguage[] = ["ja", "zh", "en" /*, "th" */];
 
 /** Renders language settings and membership plan comparison content. */
 export function SettingsScreen() {
@@ -44,13 +44,13 @@ export function SettingsScreen() {
       zh: t("languageZh"),
       en: t("languageEn"),
       ja: t("languageJa"),
-      th: t("languageTh"),
+      // th: t("languageTh"),
     }),
     [t],
   );
 
   return (
-    <div className="min-h-full bg-[#f7f4ef] px-4 pb-10 pt-5">
+    <div className="compact-page min-h-full bg-[#f7f4ef] px-4 pb-10 pt-5">
       <div className="mb-5 flex items-center gap-3">
         <button
           type="button"

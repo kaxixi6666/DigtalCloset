@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProtectedImage } from "./ProtectedImage";
 
 vi.mock("../../api", () => ({ resolveApiUrl: (path: string) => `https://api.example.com${path}` }));
-let authEmail = "demo@example.com";
-vi.mock("../../auth", () => ({ getAuthUserEmail: () => authEmail }));
+let authToken = "demo-token";
+vi.mock("../../auth", () => ({ getAuthToken: () => authToken }));
 
 let reveal: (() => void) | undefined;
 
@@ -18,7 +18,7 @@ class FakeObserver {
 
 describe("ProtectedImage", () => {
   beforeEach(() => {
-    authEmail = "demo@example.com";
+    authToken = "demo-token";
     vi.stubGlobal("IntersectionObserver", FakeObserver);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["image"]) }));
     vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:demo-image"), revokeObjectURL: vi.fn() });
@@ -32,7 +32,7 @@ describe("ProtectedImage", () => {
     act(() => reveal?.());
     await waitFor(() => expect(screen.getByRole("img", { name: "Coat" })).toHaveAttribute("src", "blob:demo-image"));
     expect(fetch).toHaveBeenCalledWith(`https://api.example.com${path}?thumbnail=true`, {
-      headers: { "X-Closet-User-Email": "demo@example.com" }, cache: "no-store",
+      headers: { Authorization: "Bearer demo-token" }, cache: "no-store",
     });
   });
 
@@ -41,12 +41,12 @@ describe("ProtectedImage", () => {
     render(<ProtectedImage src={path} alt="First" />);
     act(() => reveal?.());
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    authEmail = "other@example.com";
+    authToken = "other-token";
     render(<ProtectedImage src={path} alt="Second" />);
     act(() => reveal?.());
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(fetch).toHaveBeenLastCalledWith(`https://api.example.com${path}?thumbnail=true`, {
-      headers: { "X-Closet-User-Email": "other@example.com" }, cache: "no-store",
+      headers: { Authorization: "Bearer other-token" }, cache: "no-store",
     });
   });
 
@@ -55,7 +55,18 @@ describe("ProtectedImage", () => {
     render(<ProtectedImage src={path} thumbnail={false} alt="Detail" />);
     act(() => reveal?.());
     await waitFor(() => expect(fetch).toHaveBeenCalledWith(`https://api.example.com${path}`, {
-      headers: { "X-Closet-User-Email": "demo@example.com" }, cache: "no-store",
+      headers: { Authorization: "Bearer demo-token" }, cache: "no-store",
     }));
+  });
+
+  it("fetches an API avatar with a token but never sends it to an unrelated origin", async () => {
+    const avatar = `https://api.example.com/api/profile/1/avatar/${"d".repeat(32)}`;
+    render(<ProtectedImage src={avatar} alt="Avatar" />);
+    act(() => reveal?.());
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(avatar, {
+      headers: { Authorization: "Bearer demo-token" }, cache: "no-store",
+    }));
+    render(<ProtectedImage src={`https://other.example.com/api/profile/1/avatar/${"d".repeat(32)}`} alt="External" />);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

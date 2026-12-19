@@ -23,7 +23,7 @@ const usdExchangeRate: Record<CurrencyCode, number> = {
 export function getPreferredCurrency(language: SupportedLanguage): CurrencyCode {
   if (language === "zh") return "RMB";
   if (language === "ja") return "JPY";
-  if (language === "th") return "THB";
+  // if (language === "th") return "THB";
   return "USD";
 }
 

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useAppData } from "../../app-data";
 import { useI18n } from "../../i18n";
 
-const getLocalizedCategoryLabel = (category: string, t: (key: string) => string) => {
+const getLocalizedCategoryLabel = (category: string, t: ReturnType<typeof useI18n>["t"]) => {
   if (category === "Tops") return t("categoryTops");
   if (category === "Bottoms") return t("categoryBottoms");
   if (category === "Dresses") return t("categoryDresses");
@@ -65,7 +65,7 @@ export function OutfitScreen() {
           {selectedIds.length < 2 ? t("selectTwoToFour") : t("selectedCount", { count: selectedIds.length })}
         </div>
         {selectedItems.length > 0 ? (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="outfit-preview grid grid-cols-2 gap-3">
             {selectedItems.map((item) => (
               <div key={item.id} className="overflow-hidden rounded-[18px] bg-[#f2ece4]">
                 <ProtectedImage loading="lazy" decoding="async" src={item.image} alt={item.name} className="aspect-[1.2] w-full object-cover" />
@@ -121,7 +121,7 @@ export function OutfitScreen() {
         </div>
       </section>
 
-      <div className="mt-5 space-y-3">
+      <div className="outfit-grid mt-5 space-y-3">
         {filteredItems.map((item) => {
           const selected = selectedIds.includes(item.id);
 

@@ -1,52 +1,37 @@
+import { convertCurrency, formatCurrency, getPreferredCurrency, type CurrencyCode } from "../../currency";
 import { ProtectedImage } from "../items/ProtectedImage";
-import { useEffect, useMemo, useState } from "react";
-import { Plus, ChevronDown } from "lucide-react";
-import { useNavigate } from "react-router";
+import { Capacitor } from "@capacitor/core";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Sparkles, Plus, ChevronDown, Flower2, Sun, Leaf, Snowflake } from "lucide-react";
+import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useAppData } from "../../app-data";
 import type { ClosetItem, Outfit } from "../../types";
 import { useI18n } from "../../i18n";
 
-const currencyOptions = ["JPY", "RMB", "USD", "EUR", "THB"] as const;
-type CurrencyCode = (typeof currencyOptions)[number];
+const AddItemDrawer = lazy(() => import("./AddItemDrawer"));
+const displayCurrencies = ["JPY", "USD", "RMB"] as const;
 
-const usdExchangeRate = {
-  JPY: 110,
-  RMB: 7.1,
-  USD: 1,
-  EUR: 0.92,
-  THB: 36,
-} satisfies Record<CurrencyCode, number>;
+const seasons = [
+  { value: "Spring", icon: Flower2, color: "text-[#D99BA8]" },
+  { value: "Summer", icon: Sun, color: "text-[#D9AD54]" },
+  { value: "Autumn", icon: Leaf, color: "text-[#BD8860]" },
+  { value: "Winter", icon: Snowflake, color: "text-[#83A9C5]" },
+] as const;
 
-const currencyPrefix = {
-  JPY: "¥",
-  RMB: "CN¥",
-  USD: "$",
-  EUR: "€",
-  THB: "฿",
-} satisfies Record<CurrencyCode, string>;
-
-const formatCurrency = (currency: CurrencyCode, value: number) => {
-  return `${currencyPrefix[currency]}${Math.round(value).toLocaleString()}`;
-};
-
-const convertCurrency = (value: number, from: string, to: CurrencyCode) => {
-  const sourceCurrency = currencyOptions.includes(from as CurrencyCode) ? (from as CurrencyCode) : "USD";
-  const usdValue = value / usdExchangeRate[sourceCurrency];
-  return usdValue * usdExchangeRate[to];
-};
+const matchesSeason = (item: ClosetItem, season: string) =>
+  item.season?.includes(season) || (season === "Autumn" && item.season?.includes("Fall"));
 
 const getItemTags = (item: ClosetItem) => {
   // Multi-season items are stored as slash-delimited labels.
-  const seasons = item.season ? item.season.split("/").map((tag) => tag.trim()) : ["All Season"];
-  return seasons;
+  return item.season ? item.season.split("/").map((tag) => tag.trim()) : ["All Season"];
 };
 
 const getOutfitPreviewItems = (outfit: Outfit, items: ClosetItem[]) => {
   return (outfit.itemIds ?? []).map((id) => items.find((item) => item.id === id)).filter(Boolean) as ClosetItem[];
 };
 
-const getLocalizedCategoryLabel = (category: string, t: (key: string) => string) => {
+const getLocalizedCategoryLabel = (category: string, t: ReturnType<typeof useI18n>["t"]) => {
   if (category === "Tops") return t("categoryTops");
   if (category === "Bottoms") return t("categoryBottoms");
   if (category === "Dresses") return t("categoryDresses");
@@ -57,7 +42,7 @@ const getLocalizedCategoryLabel = (category: string, t: (key: string) => string)
   return category;
 };
 
-const getLocalizedSeasonLabel = (season: string, t: (key: string) => string) => {
+const getLocalizedSeasonLabel = (season: string, t: ReturnType<typeof useI18n>["t"]) => {
   if (season === "All") return t("filterAll");
   if (season === "Spring") return t("spring");
   if (season === "Summer") return t("summer");
@@ -69,17 +54,19 @@ const getLocalizedSeasonLabel = (season: string, t: (key: string) => string) => 
 /** Renders the closet dashboard with item filters, outfit previews, and value totals. */
 export function ClosetScreen() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const drawerOpen = location.state?.addItemDrawer === true && !Capacitor.isNativePlatform();
   const { language, t } = useI18n();
   const { items, outfits, deleteItem, deleteOutfit, isLoading } = useAppData();
   const [selectedFilter, setSelectedFilter] = useState("All");
-  const [selectedCurrency, setSelectedCurrency] = useState<(typeof currencyOptions)[number]>(() =>
-    language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD",
+  const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(() =>
+    getPreferredCurrency(language),
   );
   const [outfitPendingDelete, setOutfitPendingDelete] = useState<(Outfit & { previewItems: ClosetItem[] }) | null>(null);
   const [isDeletingOutfit, setIsDeletingOutfit] = useState(false);
 
   useEffect(() => {
-    setSelectedCurrency(language === "zh" ? "RMB" : language === "ja" ? "JPY" : language === "th" ? "THB" : "USD");
+    setSelectedCurrency(getPreferredCurrency(language));
   }, [language]);
 
   const filters = [
@@ -97,19 +84,29 @@ export function ClosetScreen() {
     { value: "Sets", label: t("categorySets") },
   ];
 
+  const seasonCounts = useMemo(() => {
+    const counts = { Spring: 0, Summer: 0, Autumn: 0, Winter: 0 };
+    for (const item of items) {
+      for (const { value } of seasons) {
+        if (matchesSeason(item, value)) counts[value]++;
+      }
+    }
+    return counts;
+  }, [items]);
+
   const filteredItems = useMemo(() => {
-    return items.filter((item) => {
-      if (selectedFilter === "All") return true;
-      if (selectedFilter === "Spring") return (item.season || "").includes("Spring");
-      if (selectedFilter === "Summer") return (item.season || "").includes("Summer");
-      if (selectedFilter === "Autumn") return (item.season || "").includes("Autumn") || (item.season || "").includes("Fall");
-      if (selectedFilter === "Winter") return (item.season || "").includes("Winter");
-      if (selectedFilter === "Sets") return false;
-      return item.category === selectedFilter;
-    });
+    if (selectedFilter === "All") return items;
+    if (selectedFilter === "Sets") return [];
+    if (seasons.some(({ value }) => value === selectedFilter)) {
+      return items.filter((item) => matchesSeason(item, selectedFilter));
+    }
+    return items.filter((item) => item.category === selectedFilter);
   }, [items, selectedFilter]);
 
-  const totalValue = items.reduce((sum, item) => sum + convertCurrency(item.price, item.currency, selectedCurrency), 0);
+  const totalValue = useMemo(
+    () => items.reduce((sum, item) => sum + convertCurrency(item.price, item.currency, selectedCurrency), 0),
+    [items, selectedCurrency],
+  );
   const outfitCards = useMemo(
     () =>
       outfits
@@ -124,28 +121,76 @@ export function ClosetScreen() {
 
   return (
     <div className="min-h-full bg-[#f7f4ef] px-4 pb-28 pt-6">
-      <div className="mb-4">
+      <div className="closet-heading mb-4 flex items-center justify-between">
         <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-stone-900">{t("closetTitle")}</h1>
+        <button type="button" aria-label="AI Stylist" onClick={() => navigate("/chat")}
+          className="mobile-stylist flex h-11 w-11 items-center justify-center rounded-full bg-[#dcece1] text-[#315744]">
+          <Sparkles aria-hidden="true" className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
+          className="desktop-add hidden items-center gap-2 rounded-full bg-[#315744] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#234532]"
+          onClick={() => navigate(location.pathname + location.search, { state: { addItemDrawer: true } })}
+        >
+          <Plus className="h-5 w-5" aria-hidden="true" />{t("addItemTitle")}
+        </button>
       </div>
 
-      <section className="rounded-[24px] bg-white p-5 shadow-[0_12px_30px_rgba(43,37,28,0.08)]">
+      <section className="closet-summary rounded-[24px] bg-white px-5 pb-4 pt-5 shadow-[0_12px_30px_rgba(43,37,28,0.08)]">
         <div className="mb-3 flex items-center justify-between text-sm text-stone-500">
           <span>{t("totalValue")}</span>
-          <button
-            type="button"
-            onClick={() =>
-              setSelectedCurrency((current) => {
-                const index = currencyOptions.indexOf(current);
-                return currencyOptions[(index + 1) % currencyOptions.length];
-              })
-            }
-            className="inline-flex items-center gap-1 rounded-full bg-[#f4efe7] px-3 py-1.5 text-xs font-medium text-stone-700"
-          >
-            {selectedCurrency}
-            <ChevronDown className="h-4 w-4" />
-          </button>
+          <div className="relative">
+            <select
+              aria-label={t("currency")}
+              value={selectedCurrency}
+              onChange={(event) => setSelectedCurrency(event.target.value as CurrencyCode)}
+              className="h-10 appearance-none rounded-full bg-[#f4efe7] pl-4 pr-9 text-sm font-medium text-stone-800"
+            >
+              {displayCurrencies.map((code) => (
+                <option key={code} value={code}>{code === "RMB" ? "CNY" : code}</option>
+              ))}
+            </select>
+            <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-3 h-4 w-4" />
+          </div>
         </div>
-        <div className="text-4xl font-bold tracking-[-0.04em] text-stone-900">{formatCurrency(selectedCurrency, totalValue)}</div>
+        <div className="text-[clamp(1.6rem,8vw,2.25rem)] font-bold leading-tight tracking-[-0.04em] text-stone-900 [overflow-wrap:anywhere]">
+          {formatCurrency(selectedCurrency, totalValue)}
+        </div>
+        <div className="mt-3 border-t border-stone-100 pt-2">
+          <div className="-mx-2 grid grid-cols-[max-content_repeat(4,minmax(0,1fr))] tabular-nums">
+            <button
+              type="button"
+              aria-pressed={selectedFilter === "All"}
+              onClick={() => setSelectedFilter("All")}
+              className="flex h-11 flex-col items-center justify-center border-r border-stone-100 px-2 text-stone-900 hover:text-[#40634e]"
+            >
+              <span className="text-xs leading-4 text-stone-600">{t("totalItems")}</span>
+              <span className="text-xl font-bold leading-6">{items.length.toLocaleString()}</span>
+            </button>
+            {seasons.map(({ value, icon: Icon, color }) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={selectedFilter === value}
+                onClick={() => setSelectedFilter(value)}
+                className="flex h-11 flex-col items-center justify-center rounded-xl text-stone-700 transition-colors hover:bg-stone-50 aria-pressed:bg-[#e7f1eb] aria-pressed:text-[#30543e]"
+              >
+                <span className="inline-flex items-center gap-1 text-xs leading-4">
+                  <Icon aria-hidden="true" className={`h-3.5 w-3.5 ${color}`} />
+                  <span className={language === "en" ? "max-[420px]:sr-only" : undefined}>
+                    {getLocalizedSeasonLabel(value, t)}
+                  </span>
+                  {language === "en" && (
+                    <span aria-hidden="true" className="min-[420px]:hidden">{value.slice(0, 3)}</span>
+                  )}
+                </span>
+                <span className="text-base font-semibold leading-6">
+                  {seasonCounts[value].toLocaleString()}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
       </section>
 
       <div className="mt-4 flex flex-wrap gap-2">
@@ -165,7 +210,7 @@ export function ClosetScreen() {
         ))}
       </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-3">
+      <div className="catalog-grid mt-5 grid grid-cols-2 gap-3">
         {showingSets
           ? outfitCards.map((outfit) => {
               const previewItems = outfit.previewItems ?? [];
@@ -237,10 +282,17 @@ export function ClosetScreen() {
       <button
         type="button"
         onClick={() => navigate("/add-item")}
-        className="fixed bottom-20 right-6 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-[#a9c8b5] text-stone-900 shadow-[0_16px_28px_rgba(89,125,104,0.32)]"
+        aria-label={t("addItemTitle")}
+        className="mobile-add fixed bottom-20 right-6 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-[#a9c8b5] text-stone-900 shadow-[0_16px_28px_rgba(89,125,104,0.32)]"
       >
         <Plus className="h-6 w-6" />
       </button>
+
+      {drawerOpen && (
+        <Suspense fallback={<div role="status" className="fixed inset-0 z-40 grid place-items-center bg-white/80">{t("loading")}</div>}>
+          <AddItemDrawer onClose={() => navigate(-1)} />
+        </Suspense>
+      )}
 
       {outfitPendingDelete && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/35 px-4 pb-6 pt-12">

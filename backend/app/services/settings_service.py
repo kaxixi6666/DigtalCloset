@@ -8,7 +8,7 @@ from psycopg import Connection
 from app.db import execute
 
 
-SUPPORTED_LANGUAGES = {"en", "zh", "ja", "th"}
+SUPPORTED_LANGUAGES = {"en", "zh", "ja"}  # "th" disabled
 
 
 def update_language(connection: Connection[Any], user_id: int, language: str) -> dict[str, str]:

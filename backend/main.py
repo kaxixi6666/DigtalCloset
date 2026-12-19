@@ -77,7 +77,7 @@ app.include_router(membership_router)
 @app.middleware("http")
 async def prevent_private_data_caching(request, call_next):
     response = await call_next(request)
-    if request.url.path.startswith("/api/data/"):
+    if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "private, no-store"
     return response
 
@@ -100,10 +100,10 @@ def healthz() -> dict[str, str]:
 
 
 @app.get("/api/bootstrap")
-def get_bootstrap(x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+def get_bootstrap(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     """Return the authenticated user's initial closet, marketplace, profile, and settings data."""
     with get_db() as connection:
-        user = require_user(connection, x_closet_user_email)
+        user = require_user(connection, authorization)
         return fetch_bootstrap(connection, user)
 
 if __name__ == "__main__":

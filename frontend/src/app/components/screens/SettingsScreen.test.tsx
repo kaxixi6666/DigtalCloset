@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsScreen } from "./SettingsScreen";
 
@@ -19,7 +19,7 @@ const translations: Record<string, string> = {
   languageEn: "English",
   languageZh: "中文",
   languageJa: "日本語",
-  languageTh: "ไทย",
+  // languageTh: "ไทย",
   languageDescription: "Choose the app language. Your choice is saved on this device.",
   followSystem: "Default language follows your system locale.",
   unsupportedLocaleFallback: "Unsupported locales fall back to English.",
@@ -56,6 +56,15 @@ describe("SettingsScreen", () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it("offers only Japanese, English and Chinese", () => {
+    render(<SettingsScreen />);
+    fireEvent.click(screen.getByText("Language"));
+    for (const name of ["日本語", "English", "中文"]) {
+      expect(screen.getByRole("button", { name })).toBeVisible();
+    }
+    expect(screen.queryByText(/ไทย|languageTh/)).not.toBeInTheDocument();
   });
 
   it("renders a compact free versus premium comparison section", () => {

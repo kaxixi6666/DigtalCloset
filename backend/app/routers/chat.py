@@ -18,8 +18,8 @@ class MessageCreate(BaseModel):
 
 
 @router.post("/api/chat/messages")
-def create_message(payload: MessageCreate, x_closet_user_email: str | None = Header(default=None)) -> dict[str, Any]:
+def create_message(payload: MessageCreate, authorization: str | None = Header(default=None)) -> dict[str, Any]:
     """Create a chat message for the authenticated user."""
     with get_db() as connection:
-        user = auth_service.require_user(connection, x_closet_user_email)
+        user = auth_service.require_user(connection, authorization)
         return chat_service.create_message(connection, user["id"], payload.text, payload.sender)

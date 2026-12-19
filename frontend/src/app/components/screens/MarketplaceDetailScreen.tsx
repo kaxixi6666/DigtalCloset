@@ -11,8 +11,12 @@ import type { MarketplaceListingDetail, MarketplaceMessage } from "../../types";
 
 /** Renders listing details and the listing-specific message board. */
 export function MarketplaceDetailScreen() {
-  const navigate = useNavigate();
   const { listingId } = useParams();
+  return listingId ? <Listing key={listingId} listingId={listingId} /> : null;
+}
+
+function Listing({ listingId }: { listingId: string }) {
+  const navigate = useNavigate();
   const { language, t } = useI18n();
   const { profile } = useAppData();
   const [listing, setListing] = useState<MarketplaceListingDetail | null>(null);
@@ -21,39 +25,33 @@ export function MarketplaceDetailScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
 
+  const [messageState, setMessageState] = useState<"loading" | "ready" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let cancelled = false;
-
-    async function loadListing() {
-      if (!listingId) return;
-      try {
-        setIsLoading(true);
-        // Listing details and messages are independent and can be fetched together.
-        const [nextListing, nextMessages] = await Promise.all([
-          api.getMarketplaceListing(listingId),
-          api.getMarketplaceMessages(listingId),
-        ]);
-        if (!cancelled) {
-          setListing(nextListing);
-          setMessages(nextMessages);
-        }
-      } catch {
-        if (!cancelled) {
-          toast.error(t("itemNotFound"));
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    void loadListing();
-
-    return () => {
-      cancelled = true;
-    };
+    void api.getMarketplaceListing(listingId).then((data) => {
+      if (!cancelled) setListing(data);
+    }).catch(() => {
+      if (!cancelled) toast.error(t("itemNotFound"));
+    }).finally(() => {
+      if (!cancelled) setIsLoading(false);
+    });
+    return () => { cancelled = true; };
   }, [listingId, t]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api.getMarketplaceMessages(listingId).then((data) => {
+      if (!cancelled) {
+        setMessages(data);
+        setMessageState("ready");
+      }
+    }).catch(() => {
+      if (!cancelled) setMessageState("failed");
+    });
+    return () => { cancelled = true; };
+  }, [listingId, attempt]);
 
   const formattedPrice = useMemo(() => {
     if (!listing) return "";
@@ -94,7 +92,7 @@ export function MarketplaceDetailScreen() {
         <span className="text-base font-semibold text-stone-900">{t("marketplaceDetailTitle")}</span>
       </div>
 
-      <div className="space-y-5 px-4">
+      <div className="detail-layout space-y-5 px-4">
         <div className="overflow-hidden rounded-[28px] bg-white shadow-[0_14px_36px_rgba(43,37,28,0.08)]">
           <div className="aspect-[0.9] w-full bg-[#ebe3d8]">
             <ProtectedImage thumbnail={false} src={listing.image} alt={listing.name} className="h-full w-full object-cover" />
@@ -144,7 +142,16 @@ export function MarketplaceDetailScreen() {
           <div className="mb-4 text-lg font-semibold text-stone-900">{t("messageBoard")}</div>
 
           <div className="space-y-3">
-            {messages.length === 0 ? (
+            {messageState === "loading" ? <div role="status">{t("loading")}</div> :
+            messageState === "failed" ? (
+              <div role="alert">
+                {t("messagesLoadError")}
+                <button type="button" className="ml-3 underline" onClick={() => {
+                  setMessageState("loading");
+                  setAttempt((previous) => previous + 1);
+                }}>{t("auth.retryAccountLoad")}</button>
+              </div>
+            ) : messages.length === 0 ? (
               <div className="rounded-[18px] bg-[#f7f4ef] px-4 py-5 text-sm text-stone-500">{t("noMessagesYet")}</div>
             ) : (
               messages.map((message) => {
@@ -175,7 +182,7 @@ export function MarketplaceDetailScreen() {
             />
             <button
               type="button"
-              disabled={isSending}
+              disabled={isSending || messageState !== "ready"}
               onClick={async () => {
                 if (!listingId || !input.trim()) return;
                 try {

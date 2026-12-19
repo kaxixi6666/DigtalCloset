@@ -1,5 +1,7 @@
 # Render Deployment Notes
 
+> Legacy rollback only. The current [Cloudflare staging workflow](cloudflare-migration.md) uses Python Workers, D1 and private R2. For local development, follow the [Worker setup](backend.md#本地-worker).
+
 ## Deploy Backend to Render
 
 This repository already contains a Render blueprint:

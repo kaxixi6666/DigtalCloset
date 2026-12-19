@@ -63,9 +63,9 @@ def parse_listing(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def get_item_by_id(connection: Connection[Any], item_id: str) -> dict[str, Any]:
+def get_item_by_id(connection: Connection[Any], user_id: int, item_id: str) -> dict[str, Any]:
     """Return one closet item or raise a 404 when it does not exist."""
-    row = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s", (item_id,))
+    row = fetch_one(connection, "SELECT * FROM closet_items WHERE id = %s AND user_id = %s", (item_id, user_id))
     if not row:
         raise HTTPException(status_code=404, detail="Item not found")
     return parse_item(row)

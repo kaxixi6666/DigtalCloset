@@ -15,13 +15,17 @@ Closet+ 是一个移动端优先的数字衣橱与二手服饰交易应用。它
 产品适合希望整理衣物、减少重复购买、提高衣物利用率，并愿意转售闲置服饰的用户。
 
 
+### 客户端与服务
+
+网页和 Android 共用 React、TypeScript 和 Tailwind CSS 界面。Vite 构建网页，Capacitor 打包 Android 应用。Cloudflare 测试站使用 Workers Static Assets、Python Workers、FastAPI、D1 和私有 R2。[系统架构](TECHNICAL.md#中文)说明运行方式和发布条件。
+
 ### 核心目标
 
 - 帮助用户结构化管理衣橱资产
 - 让衣物新增、查看、编辑和删除流程简单直接
 - 记录穿着次数和评分，辅助用户理解衣物使用价值
 - 支持将已有衣物快速发布到二手市场
-- 提供收藏、商品详情留言和基础聊天能力
+- 通过收藏和商品留言支持交易，提供可选的 AI 穿搭建议
 - 支持多语言用户使用，包括 English、简体中文、日本語
 - 支持免费会员和高级会员的容量差异展示
 
@@ -30,15 +34,16 @@ Closet+ 是一个移动端优先的数字衣橱与二手服饰交易应用。它
 
 #### 账号与用户
 
-- 邮箱密码登录和注册
+- 邮箱密码登录，测试站注册使用模拟验证码
 - 邮箱或手机号验证码登录
 - 邮箱或手机号验证码注册
 - 登录后保护主要应用页面
-- 本地保存登录态，并在 API 请求中携带当前用户邮箱标识
+- 客户端保存会话，服务端验证 Bearer 令牌，再按账号限制个人数据访问
 
 #### 衣橱管理
 
-- 以移动端卡片网格浏览衣物
+- 手机使用两列卡片，宽屏网页使用多列布局和侧边导航
+- 查看总件数、四季件数和估算总额。日元、美元、人民币按固定汇率换算，多季单品在总数中只计一次
 - 新增衣物时填写名称、分类、颜色、季节、购买日期、价格和币种
 - 支持图片上传或相机拍摄后保存
 - 查看衣物详情，包括图片、分类、颜色、季节、购买日期、价格、穿着次数和评分
@@ -63,10 +68,11 @@ Closet+ 是一个移动端优先的数字衣橱与二手服饰交易应用。它
 - 查看收藏列表
 - 在商品详情中发送和查看留言
 
-#### 聊天
+#### AI 穿搭助手
 
-- 发送和展示基础聊天消息
-- 消息与当前用户关联并由后端持久化
+- 手机从衣柜右上角进入，桌面从侧栏进入。商品留言仍在商品详情页。
+- 启用 Workers AI 后，可根据衣物的类别、颜色、季节和穿着次数获取建议。每次只提交当前问题和选取的衣物属性，照片留在应用内。
+- 用户可预览推荐单品并主动保存穿搭。部署时无法确认免费套餐或达到限额时，助手停止回答。[启用条件](docs/cloudflare-migration.md#ai-stylist)
 
 #### 个人资料
 
@@ -79,8 +85,8 @@ Closet+ 是一个移动端优先的数字衣橱与二手服饰交易应用。它
 #### 会员
 
 - 查看当前会员方案、状态、开始时间和到期时间
-- 免费用户限制为 50 件衣物、每件 1 张照片
-- 高级会员限制为 300 件衣物、每件 5 张照片
+- 免费方案显示 50 件衣物、每件 1 张照片
+- 高级方案显示 300 件衣物、每件 5 张照片。当前单品表单只保存一张主图
 - 支持季度和年度会员状态展示
 
 #### 多语言
@@ -113,13 +119,17 @@ Closet+ は、モバイルファーストのデジタルクローゼット兼セ
 このプロダクトは、衣類を整理したい人、重複購入を減らしたい人、衣類の利用率を高めたい人、不要になった服を再販売したい人に向いています。
 
 
+### クライアントとサービス
+
+Web と Android は React、TypeScript、Tailwind CSS の画面を共有します。Vite でビルドし、Capacitor で Android アプリを作成します。Cloudflare 検証環境では Workers Static Assets、Python Workers、FastAPI、D1、非公開の R2 を使用します。[システム構成](TECHNICAL.md#日本語)に実行環境と公開条件を記載しています。
+
 ### コア目標
 
 - ユーザーがクローゼット資産を構造化して管理できるようにする
 - 衣類の追加、閲覧、編集、削除を簡単にする
 - 着用回数と評価を記録し、衣類の利用価値を把握しやすくする
 - 既存の衣類をすばやくセカンドハンド市場へ出品できるようにする
-- お気に入り、商品詳細メッセージ、基本的なチャット機能を提供する
+- お気に入りと商品コメントで取引を支援し、任意で AI コーデを提案する
 - English、簡体中文、日本語の多言語利用に対応する
 - 無料会員とプレミアム会員の容量差を分かりやすく表示する
 
@@ -128,15 +138,16 @@ Closet+ は、モバイルファーストのデジタルクローゼット兼セ
 
 #### アカウントとユーザー
 
-- メールアドレスとパスワードによるログインと登録
+- メールアドレスとパスワードでログイン。検証環境の登録には模擬認証コードを使用
 - メールまたは電話番号による認証コードログイン
 - メールまたは電話番号による認証コード登録
 - ログイン後の主要ページ保護
-- ローカルにログイン状態を保存し、API リクエストに現在ユーザーのメールアドレス識別子を付与
+- クライアントにセッションを保存し、サーバーで Bearer トークンとデータの所有権を確認
 
 #### クローゼット管理
 
-- モバイル向けカードグリッドで衣類を閲覧
+- スマートフォンは 2 列表示、広いブラウザーでは複数列とサイドナビを使用
+- 総点数、季節別の点数、固定レートによる円・米ドル・人民元の概算額を表示。複数シーズンの服も総点数では 1 点
 - 衣類追加時に名前、カテゴリ、色、季節、購入日、価格、通貨を入力
 - 画像アップロードまたはカメラ撮影による保存
 - 衣類詳細で画像、カテゴリ、色、季節、購入日、価格、着用回数、評価を確認
@@ -161,10 +172,11 @@ Closet+ は、モバイルファーストのデジタルクローゼット兼セ
 - お気に入り一覧を表示
 - 商品詳細でメッセージを送受信
 
-#### チャット
+#### AI スタイリスト
 
-- 基本的なチャットメッセージの送信と表示
-- メッセージを現在ユーザーに関連付けてバックエンドで永続化
+- スマートフォンではクローゼット右上、デスクトップではサイドバーから開きます。商品のコメントは商品詳細で扱います。
+- Workers AI が有効な場合、今回の質問と選んだ服の種類、色、季節、着用回数をもとに提案します。写真はモデルに送りません。
+- 提案された服を確認してコーデを保存できます。デプロイ時に無料プランを確認できない場合や上限到達時は回答を停止します。[利用条件](docs/cloudflare-migration.md#ai-stylist)
 
 #### プロフィール
 
@@ -177,8 +189,8 @@ Closet+ は、モバイルファーストのデジタルクローゼット兼セ
 #### 会員
 
 - 現在の会員プラン、状態、開始日、期限を表示
-- 無料ユーザーは 50 件の衣類、各衣類 1 枚の写真まで
-- プレミアム会員は 300 件の衣類、各衣類 5 枚の写真まで
+- 無料プランの表示は 50 点、各 1 枚
+- プレミアムの表示は 300 点、各 5 枚。現在の登録画面で保存できるメイン画像は 1 枚
 - 四半期プランと年間プランの状態表示に対応
 
 #### 多言語
@@ -211,13 +223,17 @@ Closet+ is a mobile-first digital wardrobe and second-hand clothing marketplace.
 The product is designed for users who want to organize their wardrobes, reduce duplicate purchases, increase clothing utilization, and resell unused clothing.
 
 
+### Clients and services
+
+Web and Android share a React, TypeScript and Tailwind CSS interface built with Vite. Capacitor packages the Android app. Cloudflare staging uses Workers Static Assets, Python Workers, FastAPI, D1 and private R2. See [system architecture](TECHNICAL.md#english) for deployment conditions.
+
 ### Core Goals
 
 - Help users manage wardrobe assets in a structured way
 - Make item creation, viewing, editing, and deletion straightforward
 - Track wear counts and ratings to help users understand item value
 - Let users quickly list existing clothing in the second-hand marketplace
-- Provide favorites, listing messages, and basic chat capabilities
+- Support favorites, listing messages and optional AI outfit advice
 - Support multilingual usage across English, Simplified Chinese, and Japanese
 - Present free and premium membership capacity differences clearly
 
@@ -226,15 +242,16 @@ The product is designed for users who want to organize their wardrobes, reduce d
 
 #### Account and User
 
-- Email and password login and registration
+- Email and password sign-in. Staging registration uses simulated verification codes
 - Email or phone verification-code login
 - Email or phone verification-code registration
 - Protected app pages after login
-- Local session storage with the current user email attached to API requests
+- The client stores the session. The server verifies the Bearer token and resource ownership.
 
 #### Closet Management
 
-- Browse clothing items in a mobile-friendly card grid
+- Browse a two-column mobile grid or a wider desktop grid with sidebar navigation
+- View total and seasonal counts and estimated value in JPY, USD or CNY at fixed rates. Multi-season items count once in the total.
 - Add items with name, category, color, season, purchase date, price, and currency
 - Save images from file upload or camera capture
 - View item details including image, category, color, season, purchase date, price, wear count, and rating
@@ -259,10 +276,11 @@ The product is designed for users who want to organize their wardrobes, reduce d
 - View the favorites list
 - Send and view messages from a listing detail page
 
-#### Chat
+#### AI Stylist
 
-- Send and display basic chat messages
-- Persist messages in the backend and associate them with the current user
+- Open the stylist from the closet header on mobile or the sidebar on desktop. Listing messages stay on the listing page.
+- When Workers AI is enabled, each request uses the current question and a sample of clothing categories, colors, seasons and wear counts. The model receives no photos.
+- Preview the suggested pieces and choose whether to save the outfit. Replies stop at the daily limit or when deployment cannot verify Workers Free. See [activation conditions](docs/cloudflare-migration.md#ai-stylist).
 
 #### Profile
 
@@ -275,8 +293,8 @@ The product is designed for users who want to organize their wardrobes, reduce d
 #### Membership
 
 - View the current plan, status, start date, and expiration date
-- Free users are limited to 50 clothing items and 1 photo per item
-- Premium users are limited to 300 clothing items and 5 photos per item
+- The free plan displays 50 items and one photo per item
+- The premium plan displays 300 items and five photos per item. The current form saves one primary image.
 - Quarterly and yearly plan states are supported
 
 #### Multilingual Support

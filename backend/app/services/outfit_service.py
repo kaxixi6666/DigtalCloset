@@ -12,6 +12,15 @@ from app.db import execute, fetch_one
 
 def create_outfit(connection: Connection[Any], user_id: int, name: str, item_ids: list[str]) -> dict[str, Any]:
     """Create an outfit and attach the submitted closet item ids in order."""
+    unique_item_ids = list(dict.fromkeys(item_ids))
+    if unique_item_ids:
+        owned = fetch_one(
+            connection,
+            "SELECT COUNT(*) AS owned_count FROM closet_items WHERE user_id = %s AND id = ANY(%s)",
+            (user_id, unique_item_ids),
+        )
+        if not owned or owned["owned_count"] != len(unique_item_ids):
+            raise HTTPException(status_code=404, detail="Item not found")
     outfit_id = f"o_{uuid4().hex[:8]}"
     created_date = datetime.utcnow().date().isoformat()
     execute(

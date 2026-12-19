@@ -89,7 +89,7 @@ export function ItemDetailScreen() {
         <span className="text-base font-semibold text-stone-900">{t("editItemTitle")}</span>
       </div>
 
-      <div className="px-4">
+      <div className="detail-layout px-4">
         <div className="overflow-hidden rounded-[28px] bg-white shadow-[0_14px_36px_rgba(43,37,28,0.08)]">
           <div className="aspect-[0.9] w-full bg-[#ebe3d8]">
             <ProtectedImage thumbnail={false} src={activeEditState.previewImage || item.image} alt={activeEditState.name || item.name || "Item"} className="h-full w-full object-cover" />

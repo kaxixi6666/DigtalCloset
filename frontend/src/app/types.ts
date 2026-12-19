@@ -1,4 +1,4 @@
-export type SupportedLanguage = "en" | "zh" | "ja" | "th";
+export type SupportedLanguage = "en" | "zh" | "ja" /* | "th" */;
 
 export interface ClosetItem {
   id: string;
@@ -60,6 +60,7 @@ export interface ChatMessage {
   id: string;
   text: string;
   sender: "me" | "them";
+  picks?: Pick<ClosetItem, "id" | "name" | "image">[];
   createdAt: string;
 }
 
